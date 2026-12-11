@@ -1,7 +1,5 @@
-// SKY46 shop admin: connection settings.
-// Leave both empty to run in demo mode (data stays in this browser only).
-// Fill them in from Supabase > Project settings > API once the project exists.
+// SKY46 shop admin: connection settings (public keys, safe in the browser; the database's security rules protect the data).
 window.SKY46_CONFIG = {
-  supabaseUrl: "",
-  supabaseAnonKey: ""
+  supabaseUrl: "https://dtrruudextqgguxgdcbn.supabase.co",
+  supabaseAnonKey: "sb_publishable_lrJb703VCoYerMHvGcDUBg_G-8HzDHO"
 };

@@ -110,7 +110,7 @@
 <div class="toast" id="toast" role="status"></div>
 
 <script src="config.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/dist/umd/supabase.js"></script>
 <script>
 {
 /* ---------- helpers ---------- */
@@ -506,12 +506,28 @@ function loginView(msg=''){
   $('#root').innerHTML = `<form class="login" id="lf"><img src="../logo.png" alt="SKY46"><h1 style="margin-bottom:6px">Shop admin</h1><p style="color:var(--muted);margin-bottom:20px">Sign in to manage your shop.</p>
     <div class="f"><label for="le">Email</label><input id="le" type="email" autocomplete="username" required></div>
     <div class="f"><label for="lp">Password</label><input id="lp" type="password" autocomplete="current-password" required></div>
-    <p style="color:var(--bad);min-height:22px">${esc(msg)}</p><button class="btn" style="width:100%">Sign in</button></form>`;
+    <p style="color:var(--bad);min-height:22px">${esc(msg)}</p><button class="btn" style="width:100%">Sign in</button>
+    <button type="button" class="btn ghost" id="forgot" style="width:100%;margin-top:10px">Forgot password</button></form>`;
+  $('#forgot').onclick = async()=>{ const email=$('#le').value.trim(); if(!email) return loginView('Type your email first, then press Forgot password.'); await sb.auth.resetPasswordForEmail(email,{redirectTo:location.origin+location.pathname}); loginView('If that email has an account, a reset link is on its way.'); };
   $('#lf').onsubmit = async e=>{ e.preventDefault(); const {error}=await sb.auth.signInWithPassword({email:$('#le').value,password:$('#lp').value}); if(error) return loginView('Wrong email or password.'); start(); };
+}
+function setPasswordView(msg=''){
+  $('#root').innerHTML = `<form class="login" id="pf"><img src="../logo.png" alt="SKY46"><h1 style="margin-bottom:6px">Choose your password</h1><p style="color:var(--muted);margin-bottom:20px">You'll use it with your email to sign in to the shop admin.</p>
+    <div class="f"><label for="np1">New password (at least 10 characters)</label><input id="np1" type="password" autocomplete="new-password" minlength="10" required></div>
+    <div class="f"><label for="np2">Type it again</label><input id="np2" type="password" autocomplete="new-password" minlength="10" required></div>
+    <p style="color:var(--bad);min-height:22px">${esc(msg)}</p><button class="btn" style="width:100%">Save password</button></form>`;
+  $('#pf').onsubmit = async e=>{ e.preventDefault(); if($('#np1').value!==$('#np2').value) return setPasswordView('The two passwords are different.');
+    const {error}=await sb.auth.updateUser({password:$('#np1').value}); if(error) return setPasswordView(error.message);
+    history.replaceState(null,'',location.pathname); toast('Password saved'); start(); };
 }
 async function start(){
   try{
-    if(LIVE){ const {data:{session}} = await sb.auth.getSession(); if(!session) return loginView(); }
+    if(LIVE){
+      const linkType = new URLSearchParams(location.hash.slice(1)).get('type');
+      const {data:{session}} = await sb.auth.getSession();
+      if(session && (linkType==='invite'||linkType==='recovery')) return setPasswordView();
+      if(!session) return loginView();
+    }
     else demo.seed();
     await loadAll(); shell(); route();
   }catch(e){ $('#root').innerHTML = `<div class="login"><h1>Can't reach the shop database</h1><p style="color:var(--muted);margin-top:10px">${esc(e.message)}</p><button class="btn" style="margin-top:16px" onclick="location.reload()">Try again</button></div>`; }
