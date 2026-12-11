@@ -1,0 +1,524 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SKY46 Shop Admin</title>
+<meta name="robots" content="noindex,nofollow">
+<link rel="icon" href="../favicon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Tektur:wdth,wght@75..100,400..900&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --black:#050607; --panel:#0d0f12; --panel2:#14171b; --line:#23272d;
+    --text:#eef3f3; --muted:#8a949a;
+    --purple:#9a4fc0; --indigo:#6f7fdc; --sky:#4fb0e6; --cyan:#3fe0f0;
+    --grad:linear-gradient(115deg,var(--purple),var(--indigo) 35%,var(--sky) 68%,var(--cyan));
+    --ok:#3fd68f; --warn:#f2b84b; --bad:#ff5d6c;
+  }
+  *{box-sizing:border-box;margin:0;padding:0;min-width:0}
+  body{font-family:Tektur,system-ui,sans-serif;background:var(--black);color:var(--text);font-size:15px;line-height:1.5;letter-spacing:.01em}
+  button,input,select,textarea{font:inherit;color:inherit}
+  a{color:var(--sky)}
+  :focus-visible{outline:2px solid var(--cyan);outline-offset:2px}
+  .app{display:grid;grid-template-columns:230px 1fr;min-height:100vh}
+  aside{background:var(--panel);border-right:1px solid var(--line);padding:22px 14px;position:sticky;top:0;height:100vh;display:flex;flex-direction:column;gap:4px}
+  .brand{display:flex;align-items:center;gap:10px;font-weight:900;font-size:19px;padding:0 8px 22px}
+  .brand img{width:30px}
+  .brand small{display:block;font-weight:400;font-size:12px;color:var(--muted)}
+  aside a.nav{display:flex;justify-content:space-between;align-items:center;padding:10px 12px;border-radius:8px;color:#c8cfd3;text-decoration:none}
+  aside a.nav:hover{background:var(--panel2)}
+  aside a.nav.on{background:var(--panel2);color:#fff;box-shadow:inset 3px 0 0 var(--cyan)}
+  .pill{font-size:12px;background:var(--grad);color:#fff;border-radius:99px;padding:1px 8px}
+  aside .foot{margin-top:auto;font-size:12px;color:var(--muted);padding:8px}
+  main{padding:28px clamp(16px,3vw,40px) 60px}
+  .top{display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap;margin-bottom:22px}
+  h1{font-size:28px;font-weight:800}
+  h2{font-size:17px;font-weight:700;margin-bottom:12px}
+  .demo{background:rgba(242,184,75,.12);border:1px solid rgba(242,184,75,.4);color:#f6d48f;padding:10px 14px;border-radius:10px;margin-bottom:20px;font-size:14px}
+  .btn{background:var(--grad);border:0;color:#fff;padding:10px 18px;border-radius:9px;font-weight:600;cursor:pointer;min-height:40px}
+  .btn.ghost{background:var(--panel2);box-shadow:inset 0 0 0 1px var(--line)}
+  .btn.danger{background:transparent;box-shadow:inset 0 0 0 1px rgba(255,93,108,.5);color:var(--bad)}
+  .btn.sm{padding:6px 12px;min-height:32px;font-size:13px}
+  .cards{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;margin-bottom:24px}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:18px}
+  .card .k{color:var(--muted);font-size:13px}
+  .card .v{font-size:28px;font-weight:800;margin-top:4px}
+  .grid2{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:16px}
+  .tools{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:14px}
+  .tools input,.tools select{background:var(--panel);border:1px solid var(--line);border-radius:9px;padding:9px 12px;min-height:40px}
+  .tools input{flex:1;min-width:200px}
+  .tbl{background:var(--panel);border:1px solid var(--line);border-radius:14px;overflow-x:auto}
+  table{width:100%;border-collapse:collapse}
+  th,td{text-align:left;padding:11px 14px;border-bottom:1px solid var(--line);white-space:nowrap}
+  th{font-size:12px;color:var(--muted);font-weight:500}
+  tr:last-child td{border-bottom:0}
+  tbody tr{cursor:pointer}
+  tbody tr:hover td{background:var(--panel2)}
+  td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
+  .thumb{width:40px;height:40px;border-radius:8px;object-fit:cover;background:var(--panel2);display:block}
+  .badge{display:inline-block;font-size:12px;padding:2px 9px;border-radius:99px;background:var(--panel2);box-shadow:inset 0 0 0 1px var(--line)}
+  .b-new{color:var(--cyan)}.b-paid{color:var(--ok)}.b-packed{color:var(--sky)}.b-shipped{color:var(--indigo)}
+  .b-delivered{color:var(--ok)}.b-cancelled,.b-refunded{color:var(--bad)}.b-low{color:var(--warn)}.b-out{color:var(--bad)}.b-off{color:var(--muted)}
+  .empty{padding:40px;text-align:center;color:var(--muted)}
+  /* drawer */
+  .scrim{position:fixed;inset:0;background:rgba(0,0,0,.6);display:none;z-index:40}
+  .drawer{position:fixed;top:0;right:0;height:100vh;width:min(560px,100vw);background:var(--panel);border-left:1px solid var(--line);z-index:50;transform:translateX(100%);transition:transform .25s;display:flex;flex-direction:column}
+  .open .scrim{display:block}.open .drawer{transform:none}
+  .dh{display:flex;justify-content:space-between;align-items:center;padding:18px 22px;border-bottom:1px solid var(--line)}
+  .db{padding:20px 22px;overflow-y:auto;flex:1}
+  .df{padding:14px 22px;border-top:1px solid var(--line);display:flex;gap:10px;justify-content:space-between}
+  .f{display:grid;gap:6px;margin-bottom:14px}
+  .f label{font-size:13px;color:var(--muted)}
+  .f input,.f select,.f textarea{background:var(--black);border:1px solid var(--line);border-radius:9px;padding:10px 12px;font-size:16px;width:100%}
+  .f textarea{min-height:110px;resize:vertical}
+  .row2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+  .row3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px}
+  .check{display:flex;align-items:center;gap:10px;margin-bottom:14px}
+  .check input{width:20px;height:20px;accent-color:var(--sky)}
+  .imgs{display:flex;gap:8px;flex-wrap:wrap;margin-top:6px}
+  .imgs div{position:relative}
+  .imgs img{width:76px;height:76px;object-fit:cover;border-radius:10px}
+  .imgs button{position:absolute;top:-6px;right:-6px;background:var(--bad);border:0;border-radius:99px;width:22px;height:22px;cursor:pointer;color:#fff}
+  .lines td{cursor:default}
+  .sum{display:grid;grid-template-columns:1fr auto;gap:6px 20px;margin-top:14px;font-variant-numeric:tabular-nums}
+  .sum .t{font-weight:800;font-size:18px}
+  .toast{position:fixed;bottom:22px;left:50%;translate:-50% 0;background:var(--panel2);border:1px solid var(--line);padding:12px 18px;border-radius:10px;z-index:60;display:none}
+  .login{max-width:380px;margin:12vh auto;background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:30px}
+  .login img{width:56px;margin-bottom:14px}
+  .bars{display:flex;align-items:flex-end;gap:6px;height:150px;margin-top:8px}
+  .bars div{flex:1;background:var(--grad);border-radius:4px 4px 0 0;min-height:2px;position:relative}
+  .bars span{position:absolute;bottom:-20px;left:50%;translate:-50% 0;font-size:11px;color:var(--muted)}
+  .list li{list-style:none;display:flex;justify-content:space-between;gap:10px;padding:9px 0;border-bottom:1px solid var(--line)}
+  .list li:last-child{border:0}
+  .mtop{display:none}
+  @media(max-width:900px){
+    .app{grid-template-columns:1fr}
+    aside{position:fixed;inset:0 auto 0 0;width:250px;z-index:45;transform:translateX(-100%);transition:transform .25s}
+    .menu-open aside{transform:none}
+    .mtop{display:flex;align-items:center;gap:12px;padding:14px 16px;border-bottom:1px solid var(--line);background:var(--panel);position:sticky;top:0;z-index:30}
+    .cards{grid-template-columns:repeat(2,minmax(0,1fr))}
+    .grid2{grid-template-columns:1fr}
+    .row3{grid-template-columns:1fr 1fr}
+  }
+  @media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<div id="root"></div>
+<div class="toast" id="toast" role="status"></div>
+
+<script src="config.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script>
+{
+/* ---------- helpers ---------- */
+const $ = s => document.querySelector(s);
+const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const eur = n => '€' + (Number(n)||0).toLocaleString('en-IE',{minimumFractionDigits:2,maximumFractionDigits:2});
+const uid = () => (crypto.randomUUID ? crypto.randomUUID() : String(Date.now())+Math.random());
+const slugify = s => String(s||'').toLowerCase().normalize('NFKD').replace(/[^\w\s-]/g,'').trim().replace(/\s+/g,'-').slice(0,80);
+const fmtDate = d => d ? new Date(d).toLocaleString('en-GB',{day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'}) : '';
+function toast(msg){ const t=$('#toast'); t.textContent=msg; t.style.display='block'; clearTimeout(toast.h); toast.h=setTimeout(()=>t.style.display='none',2600); }
+const STATUSES = ['new','paid','packed','shipped','delivered','cancelled','refunded'];
+
+/* ---------- data layer: Supabase, or demo mode in this browser ---------- */
+const cfg = window.SKY46_CONFIG || {};
+const LIVE = !!(cfg.supabaseUrl && cfg.supabaseAnonKey && window.supabase);
+const sb = LIVE ? window.supabase.createClient(cfg.supabaseUrl, cfg.supabaseAnonKey) : null;
+
+const demo = {
+  key: t => 'sky46demo:' + t,
+  read(t){ try { return JSON.parse(localStorage.getItem(this.key(t)) || 'null'); } catch { return null; } },
+  write(t, rows){ try { localStorage.setItem(this.key(t), JSON.stringify(rows)); } catch {} },
+  seed(){
+    if (this.read('seeded')) return;
+    const cat = [{id:uid(),name:'Microfiber & towels',slug:'microfiber-towels',position:1},{id:uid(),name:'Coatings & protection',slug:'coatings-protection',position:2},{id:uid(),name:'Washing',slug:'washing',position:3}];
+    const now = Date.now(), day = 864e5;
+    const prods = [
+      {name:'Flash Detail drying towel 90×70 cm',sku:'FD-TWL-9070',brand:'Flash Detail',price:24.90,cost:11.50,stock:18,c:0},
+      {name:'Flash Detail edgeless buffing towel (3-pack)',sku:'FD-BUF-3',brand:'Flash Detail',price:14.90,cost:6.20,stock:2,c:0},
+      {name:'Ceramic spray sealant 500 ml',sku:'CER-SPR-500',brand:'',price:29.00,cost:13.00,stock:9,c:1},
+      {name:'pH-neutral snow foam 1 L',sku:'WSH-FOAM-1L',brand:'',price:16.50,cost:6.80,stock:0,c:2}
+    ].map((p,i)=>({id:uid(),slug:slugify(p.name),description:'',category_id:cat[p.c].id,compare_at_price:null,low_stock_at:3,weight_g:null,images:[],active:true,created_at:new Date(now-i*day).toISOString(),updated_at:new Date().toISOString(),...p}));
+    prods.forEach(p=>delete p.c);
+    const cust = [{id:uid(),name:'Demo customer',email:'demo.customer@example.com',phone:'',address:'Demo street 1',city:'Nicosia',postcode:'1000',country:'Cyprus',notes:'',created_at:new Date(now-5*day).toISOString()}];
+    const orders = [], items = [];
+    [[0,'paid',1],[1,'shipped',3],[2,'delivered',6]].forEach(([n,st,d],i)=>{
+      const p = prods[n], id = uid();
+      orders.push({id,number:1001+i,customer_id:cust[0].id,customer_name:cust[0].name,customer_email:cust[0].email,customer_phone:'',shipping_address:'Demo street 1, 1000 Nicosia',delivery:'shipping',status:st,payment_status:'paid',subtotal:p.price,discount_code:null,discount_total:0,shipping_total:4,total:p.price+4,tracking_number:'',notes:'',created_at:new Date(now-d*day).toISOString()});
+      items.push({id:uid(),order_id:id,product_id:p.id,name:p.name,sku:p.sku,price:p.price,qty:1});
+    });
+    this.write('categories',cat); this.write('products',prods); this.write('customers',cust);
+    this.write('orders',orders); this.write('order_items',items);
+    this.write('discounts',[{id:uid(),code:'WELCOME10',type:'percent',value:10,min_order:0,max_uses:null,used:0,starts_at:null,ends_at:null,active:true,created_at:new Date().toISOString()}]);
+    this.write('settings',[{id:1,shop_name:'SKY46 Detail Center',email:'',phone:'+357 96 857595',address:'Mykonou 34, Tseri 2480, Nicosia, Cyprus',currency:'EUR',vat_rate:19,shipping_flat:4,free_shipping_over:60,pickup_enabled:true,low_stock_email:true}]);
+    this.write('seeded',true);
+  }
+};
+
+const db = {
+  async list(t, order='created_at', asc=false){
+    if (LIVE){ const {data,error} = await sb.from(t).select('*').order(order,{ascending:asc}); if(error) throw error; return data; }
+    const rows = demo.read(t) || []; return rows.sort((a,b)=> (a[order]>b[order]?1:-1)*(asc?1:-1));
+  },
+  async where(t, col, val){
+    if (LIVE){ const {data,error} = await sb.from(t).select('*').eq(col,val); if(error) throw error; return data; }
+    return (demo.read(t)||[]).filter(r=>r[col]===val);
+  },
+  async save(t, row){
+    if (LIVE){ const {data,error} = await sb.from(t).upsert(row).select().single(); if(error) throw error; return data; }
+    const rows = demo.read(t)||[]; if(!row.id) row.id = t==='settings'?1:uid(); if(!row.created_at) row.created_at = new Date().toISOString();
+    if (t==='orders' && !row.number) row.number = 1001 + rows.length;
+    const i = rows.findIndex(r=>r.id===row.id); if(i>=0) rows[i]={...rows[i],...row}; else rows.push(row);
+    demo.write(t, rows); return rows[i>=0?i:rows.length-1];
+  },
+  async remove(t, id){
+    if (LIVE){ const {error} = await sb.from(t).delete().eq('id',id); if(error) throw error; return; }
+    demo.write(t,(demo.read(t)||[]).filter(r=>r.id!==id));
+    if (t==='orders') demo.write('order_items',(demo.read('order_items')||[]).filter(r=>r.order_id!==id));
+  },
+  async upload(file){
+    if (LIVE){
+      const path = Date.now() + '-' + slugify(file.name.replace(/\.[^.]+$/,'')) + '.' + (file.name.split('.').pop()||'jpg');
+      const {error} = await sb.storage.from('product-images').upload(path, file, {upsert:false}); if(error) throw error;
+      return sb.storage.from('product-images').getPublicUrl(path).data.publicUrl;
+    }
+    return await new Promise(r=>{ const fr=new FileReader(); fr.onload=()=>r(fr.result); fr.readAsDataURL(file); });
+  }
+};
+
+/* ---------- state ---------- */
+const S = { products:[], categories:[], orders:[], items:[], customers:[], discounts:[], settings:{} };
+async function loadAll(){
+  const [products,categories,orders,customers,discounts,settings] = await Promise.all([
+    db.list('products'), db.list('categories','position',true), db.list('orders'), db.list('customers'), db.list('discounts'), db.list('settings','id',true)]);
+  Object.assign(S,{products,categories,orders,customers,discounts,settings:settings[0]||{}});
+  S.items = LIVE ? (await sb.from('order_items').select('*')).data || [] : (demo.read('order_items')||[]);
+}
+const catName = id => (S.categories.find(c=>c.id===id)||{}).name || '—';
+const stockBadge = p => !p.active ? '<span class="badge b-off">Hidden</span>' : p.stock<=0 ? '<span class="badge b-out">Out of stock</span>' : p.stock<=p.low_stock_at ? `<span class="badge b-low">Low · ${p.stock}</span>` : `<span class="badge">${p.stock} in stock</span>`;
+
+/* ---------- shell ---------- */
+const VIEWS = {dashboard:'Dashboard', orders:'Orders', products:'Products', categories:'Categories', customers:'Customers', discounts:'Discounts', settings:'Settings'};
+function shell(){
+  const newOrders = S.orders.filter(o=>o.status==='new'||o.status==='paid').length;
+  const low = S.products.filter(p=>p.active && p.stock<=p.low_stock_at).length;
+  $('#root').innerHTML = `
+  <div class="mtop"><button class="btn ghost sm" id="menu" aria-label="Open menu">Menu</button><strong>SKY46 Admin</strong></div>
+  <div class="app">
+    <aside>
+      <div class="brand"><img src="../logo.png" alt=""><div>SKY46<small>Shop admin</small></div></div>
+      ${Object.entries(VIEWS).map(([k,v])=>`<a class="nav" data-v="${k}" href="#${k}">${v}${k==='orders'&&newOrders?`<span class="pill">${newOrders}</span>`:''}${k==='products'&&low?`<span class="pill">${low} low</span>`:''}</a>`).join('')}
+      <div class="foot">${LIVE?`<button class="btn ghost sm" id="logout">Sign out</button>`:'Demo mode'}<br><a href="../" target="_blank" rel="noopener">View shop</a></div>
+    </aside>
+    <main><div id="demo"></div><div id="view"></div></main>
+  </div>
+  <div id="dwrap"><div class="scrim" id="scrim"></div><div class="drawer" role="dialog" aria-modal="true" id="drawer"></div></div>`;
+  if(!LIVE) $('#demo').innerHTML = '<div class="demo">Demo mode: changes are saved in this browser only and the sample products are made up. Once the database is connected, everything is saved online and only you can sign in.</div>';
+  $('#menu').onclick = () => document.body.classList.toggle('menu-open');
+  $('#scrim').onclick = closeDrawer;
+  if ($('#logout')) $('#logout').onclick = async()=>{ await sb.auth.signOut(); location.reload(); };
+}
+function route(){
+  const v = (location.hash.slice(1)||'dashboard'); const view = VIEWS[v] ? v : 'dashboard';
+  document.body.classList.remove('menu-open');
+  document.querySelectorAll('a.nav').forEach(a=>a.classList.toggle('on',a.dataset.v===view));
+  ({dashboard:vDashboard,orders:vOrders,products:vProducts,categories:vCategories,customers:vCustomers,discounts:vDiscounts,settings:vSettings})[view]();
+}
+function openDrawer(html){ $('#drawer').innerHTML = html; $('#dwrap').classList.add('open'); const f=$('#drawer input,#drawer select,#drawer textarea'); if(f) f.focus(); }
+function closeDrawer(){ $('#dwrap').classList.remove('open'); }
+addEventListener('keydown', e=>{ if(e.key==='Escape') closeDrawer(); });
+async function refresh(){ await loadAll(); const hash=location.hash; shell(); route(); }
+
+/* ---------- dashboard ---------- */
+function vDashboard(){
+  const paid = S.orders.filter(o=>o.payment_status==='paid' && o.status!=='refunded');
+  const now = new Date(), som = new Date(now.getFullYear(),now.getMonth(),1);
+  const today = paid.filter(o=>new Date(o.created_at).toDateString()===now.toDateString());
+  const month = paid.filter(o=>new Date(o.created_at)>=som);
+  const toShip = S.orders.filter(o=>['new','paid','packed'].includes(o.status));
+  const low = S.products.filter(p=>p.active && p.stock<=p.low_stock_at).sort((a,b)=>a.stock-b.stock);
+  const days = [...Array(14)].map((_,i)=>{ const d=new Date(now); d.setDate(d.getDate()-13+i); const t=paid.filter(o=>new Date(o.created_at).toDateString()===d.toDateString()).reduce((s,o)=>s+Number(o.total),0); return {d,t}; });
+  const max = Math.max(1,...days.map(x=>x.t));
+  // best sellers
+  const sold = {}; S.items.forEach(it=>{ sold[it.name]=(sold[it.name]||0)+it.qty; });
+  const best = Object.entries(sold).sort((a,b)=>b[1]-a[1]).slice(0,5);
+  $('#view').innerHTML = `
+    <div class="top"><h1>Dashboard</h1><button class="btn" id="neworder">New order</button></div>
+    <div class="cards">
+      <div class="card"><div class="k">Sales today</div><div class="v">${eur(today.reduce((s,o)=>s+Number(o.total),0))}</div></div>
+      <div class="card"><div class="k">Sales this month</div><div class="v">${eur(month.reduce((s,o)=>s+Number(o.total),0))}</div></div>
+      <div class="card"><div class="k">Orders to ship</div><div class="v">${toShip.length}</div></div>
+      <div class="card"><div class="k">Low or out of stock</div><div class="v">${low.length}</div></div>
+    </div>
+    <div class="grid2">
+      <div class="card"><h2>Sales, last 14 days</h2><div class="bars">${days.map(x=>`<div style="height:${x.t/max*100}%" title="${x.d.toLocaleDateString('en-GB')}: ${eur(x.t)}"><span>${x.d.getDate()}</span></div>`).join('')}</div><div style="height:22px"></div></div>
+      <div class="card"><h2>Restock soon</h2>${low.length?`<ul class="list">${low.slice(0,6).map(p=>`<li><a href="#products" data-p="${esc(p.id)}">${esc(p.name)}</a>${stockBadge(p)}</li>`).join('')}</ul>`:'<p class="k" style="color:var(--muted)">Everything is in stock.</p>'}</div>
+      <div class="card"><h2>Orders to ship</h2>${toShip.length?`<ul class="list">${toShip.slice(0,6).map(o=>`<li><a href="#orders" data-o="${esc(o.id)}">#${esc(o.number)} · ${esc(o.customer_name||'')}</a><span>${eur(o.total)}</span></li>`).join('')}</ul>`:'<p style="color:var(--muted)">Nothing waiting. New orders show up here.</p>'}</div>
+      <div class="card"><h2>Best sellers</h2>${best.length?`<ul class="list">${best.map(([n,q])=>`<li><span>${esc(n)}</span><span>${q} sold</span></li>`).join('')}</ul>`:'<p style="color:var(--muted)">No sales yet.</p>'}</div>
+    </div>`;
+  $('#neworder').onclick = ()=>orderForm();
+  document.querySelectorAll('[data-p]').forEach(a=>a.onclick=()=>setTimeout(()=>productForm(S.products.find(p=>p.id===a.dataset.p)),0));
+  document.querySelectorAll('[data-o]').forEach(a=>a.onclick=()=>setTimeout(()=>orderView(S.orders.find(o=>o.id===a.dataset.o)),0));
+}
+
+/* ---------- orders ---------- */
+function vOrders(){
+  $('#view').innerHTML = `
+    <div class="top"><h1>Orders</h1><button class="btn" id="neworder">New order</button></div>
+    <div class="tools"><input id="q" placeholder="Search by number, name or email" aria-label="Search orders"><select id="st" aria-label="Status"><option value="">All statuses</option>${STATUSES.map(s=>`<option>${s}</option>`).join('')}</select></div>
+    <div class="tbl"><table><thead><tr><th>Order</th><th>Date</th><th>Customer</th><th>Status</th><th>Payment</th><th class="num">Total</th></tr></thead><tbody id="rows"></tbody></table></div>`;
+  const draw = ()=>{
+    const q = $('#q').value.toLowerCase(), st = $('#st').value;
+    const rows = S.orders.filter(o=>(!st||o.status===st) && (!q || [o.number,o.customer_name,o.customer_email].join(' ').toLowerCase().includes(q)));
+    $('#rows').innerHTML = rows.length ? rows.map(o=>`<tr data-id="${esc(o.id)}"><td>#${esc(o.number)}</td><td>${fmtDate(o.created_at)}</td><td>${esc(o.customer_name)}</td><td><span class="badge b-${esc(o.status)}">${esc(o.status)}</span></td><td>${esc(o.payment_status)}</td><td class="num">${eur(o.total)}</td></tr>`).join('') : `<tr><td colspan="6" class="empty">No orders yet. Orders from the shop, and ones you add by hand, appear here.</td></tr>`;
+    document.querySelectorAll('#rows tr[data-id]').forEach(tr=>tr.onclick=()=>orderView(S.orders.find(o=>o.id===tr.dataset.id)));
+  };
+  $('#q').oninput = draw; $('#st').onchange = draw; draw();
+  $('#neworder').onclick = ()=>orderForm();
+}
+function orderView(o){
+  const items = S.items.filter(i=>i.order_id===o.id);
+  openDrawer(`
+    <div class="dh"><h2 style="margin:0">Order #${esc(o.number)}</h2><button class="btn ghost sm" id="x">Close</button></div>
+    <div class="db">
+      <p style="color:var(--muted);margin-bottom:14px">${fmtDate(o.created_at)} · ${o.delivery==='pickup'?'Pickup at the studio':'Shipping'}</p>
+      <div class="row2"><div class="f"><label for="ost">Status</label><select id="ost">${STATUSES.map(s=>`<option ${s===o.status?'selected':''}>${s}</option>`).join('')}</select></div>
+      <div class="f"><label for="opay">Payment</label><select id="opay">${['unpaid','paid','refunded'].map(s=>`<option ${s===o.payment_status?'selected':''}>${s}</option>`).join('')}</select></div></div>
+      <div class="f"><label for="otr">Tracking number</label><input id="otr" value="${esc(o.tracking_number)}"></div>
+      <h2>Customer</h2>
+      <p>${esc(o.customer_name)}<br>${esc(o.customer_email)}<br>${esc(o.customer_phone)}<br>${esc(o.shipping_address)}</p>
+      <h2 style="margin-top:18px">Items</h2>
+      <div class="tbl"><table class="lines"><tbody>${items.map(i=>`<tr><td>${esc(i.name)}<br><small style="color:var(--muted)">${esc(i.sku)}</small></td><td class="num">${i.qty} × ${eur(i.price)}</td><td class="num">${eur(i.qty*i.price)}</td></tr>`).join('')||'<tr><td class="empty">No items</td></tr>'}</tbody></table></div>
+      <div class="sum"><span>Subtotal</span><span>${eur(o.subtotal)}</span>${Number(o.discount_total)?`<span>Discount ${esc(o.discount_code||'')}</span><span>−${eur(o.discount_total)}</span>`:''}<span>Shipping</span><span>${eur(o.shipping_total)}</span><span class="t">Total</span><span class="t">${eur(o.total)}</span><span style="color:var(--muted)">Includes VAT ${esc(S.settings.vat_rate??19)}%</span><span style="color:var(--muted)">${eur(o.total - o.total/(1+(Number(S.settings.vat_rate)||19)/100))}</span></div>
+      <div class="f" style="margin-top:18px"><label for="onotes">Private notes</label><textarea id="onotes">${esc(o.notes)}</textarea></div>
+    </div>
+    <div class="df"><button class="btn danger" id="del">Delete order</button><button class="btn" id="save">Save changes</button></div>`);
+  $('#x').onclick = closeDrawer;
+  $('#save').onclick = async()=>{ try{ await db.save('orders',{...o,status:$('#ost').value,payment_status:$('#opay').value,tracking_number:$('#otr').value,notes:$('#onotes').value}); toast('Order saved'); closeDrawer(); await refresh(); }catch(e){ toast('Could not save: '+e.message); } };
+  $('#del').onclick = async()=>{ if(!$('#del').dataset.sure){ $('#del').dataset.sure=1; $('#del').textContent='Click again to delete for good'; return; } await db.remove('orders',o.id); toast('Order deleted'); closeDrawer(); await refresh(); };
+}
+function orderForm(){
+  const opts = S.products.filter(p=>p.active).map(p=>`<option value="${esc(p.id)}">${esc(p.name)} · ${eur(p.price)} · ${p.stock} left</option>`).join('');
+  openDrawer(`
+    <div class="dh"><h2 style="margin:0">New order</h2><button class="btn ghost sm" id="x">Close</button></div>
+    <div class="db">
+      <p style="color:var(--muted);margin-bottom:14px">For phone, Instagram or walk-in sales. Stock goes down when you save.</p>
+      <div class="f"><label for="nc">Customer name</label><input id="nc" list="custs"><datalist id="custs">${S.customers.map(c=>`<option value="${esc(c.name)}">`).join('')}</datalist></div>
+      <div class="row2"><div class="f"><label for="ne">Email</label><input id="ne" type="email"></div><div class="f"><label for="nph">Phone</label><input id="nph"></div></div>
+      <div class="f"><label for="nd">Delivery</label><select id="nd"><option value="pickup">Pickup at the studio</option><option value="shipping">Shipping</option></select></div>
+      <div class="f"><label for="na">Address (for shipping)</label><input id="na"></div>
+      <h2>Items</h2><div id="lines"></div>
+      <div class="row2"><div class="f"><select id="np" aria-label="Product">${opts}</select></div><button class="btn ghost" id="add">Add item</button></div>
+      <div class="row2"><div class="f"><label for="ndc">Discount code</label><input id="ndc"></div><div class="f"><label for="npay">Payment</label><select id="npay"><option value="paid">Paid</option><option value="unpaid">Unpaid</option></select></div></div>
+      <div class="sum" id="nsum"></div>
+    </div>
+    <div class="df"><span></span><button class="btn" id="save">Create order</button></div>`);
+  const lines = [];
+  const calc = ()=>{
+    const sub = lines.reduce((s,l)=>s+l.p.price*l.qty,0);
+    const d = S.discounts.find(x=>x.active && x.code.toUpperCase()===$('#ndc').value.trim().toUpperCase());
+    let disc = 0, freeShip=false;
+    if(d && sub>=Number(d.min_order||0)){ if(d.type==='percent') disc=sub*d.value/100; else if(d.type==='fixed') disc=Math.min(sub,Number(d.value)); else freeShip=true; }
+    const ship = $('#nd').value==='pickup' || freeShip || sub-disc>=Number(S.settings.free_shipping_over||Infinity) ? 0 : Number(S.settings.shipping_flat||0);
+    return {sub,disc,ship,total:sub-disc+ship,d};
+  };
+  const draw = ()=>{
+    $('#lines').innerHTML = lines.map((l,i)=>`<div class="row3" style="align-items:center;margin-bottom:8px"><span>${esc(l.p.name)}</span><input type="number" min="1" value="${l.qty}" data-i="${i}" aria-label="Quantity" style="background:var(--black);border:1px solid var(--line);border-radius:8px;padding:8px"><button class="btn ghost sm" data-r="${i}">Remove</button></div>`).join('') || '<p style="color:var(--muted);margin-bottom:10px">No items yet.</p>';
+    document.querySelectorAll('#lines input').forEach(inp=>inp.oninput=()=>{ lines[inp.dataset.i].qty=Math.max(1,parseInt(inp.value)||1); sum(); });
+    document.querySelectorAll('#lines [data-r]').forEach(b=>b.onclick=()=>{ lines.splice(b.dataset.r,1); draw(); });
+    sum();
+  };
+  const sum = ()=>{ const c=calc(); $('#nsum').innerHTML=`<span>Subtotal</span><span>${eur(c.sub)}</span><span>Discount</span><span>−${eur(c.disc)}</span><span>Shipping</span><span>${eur(c.ship)}</span><span class="t">Total</span><span class="t">${eur(c.total)}</span>`; };
+  $('#x').onclick = closeDrawer;
+  $('#add').onclick = ()=>{ const p=S.products.find(x=>x.id===$('#np').value); if(!p) return; const ex=lines.find(l=>l.p.id===p.id); ex?ex.qty++:lines.push({p,qty:1}); draw(); };
+  $('#ndc').oninput = sum; $('#nd').onchange = sum;
+  const c0 = S.customers; $('#nc').onchange = ()=>{ const c=c0.find(x=>x.name===$('#nc').value); if(c){ $('#ne').value=c.email||''; $('#nph').value=c.phone||''; $('#na').value=[c.address,c.postcode,c.city].filter(Boolean).join(', '); } };
+  $('#save').onclick = async()=>{
+    if(!lines.length) return toast('Add at least one item');
+    if(!$('#nc').value.trim()) return toast('Add the customer name');
+    try{
+      const c = calc(); const name=$('#nc').value.trim(), email=$('#ne').value.trim();
+      let cust = S.customers.find(x=>(email && x.email===email) || x.name===name);
+      if(!cust) cust = await db.save('customers',{name,email:email||null,phone:$('#nph').value,address:$('#na').value,country:'Cyprus'});
+      const o = await db.save('orders',{customer_id:cust.id,customer_name:name,customer_email:email,customer_phone:$('#nph').value,shipping_address:$('#na').value,delivery:$('#nd').value,status:$('#npay').value==='paid'?'paid':'new',payment_status:$('#npay').value,subtotal:c.sub,discount_code:c.d?c.d.code:null,discount_total:c.disc,shipping_total:c.ship,total:c.total});
+      for(const l of lines){ await db.save('order_items',{order_id:o.id,product_id:l.p.id,name:l.p.name,sku:l.p.sku,price:l.p.price,qty:l.qty}); await db.save('products',{...l.p,stock:l.p.stock-l.qty,updated_at:new Date().toISOString()}); }
+      if(c.d) await db.save('discounts',{...c.d,used:(c.d.used||0)+1});
+      toast('Order #'+o.number+' created'); closeDrawer(); await refresh();
+    }catch(e){ toast('Could not create the order: '+e.message); }
+  };
+  draw();
+}
+
+/* ---------- products ---------- */
+function vProducts(){
+  $('#view').innerHTML = `
+    <div class="top"><h1>Products</h1><button class="btn" id="newp">Add product</button></div>
+    <div class="tools"><input id="q" placeholder="Search name, SKU or brand" aria-label="Search products"><select id="cf" aria-label="Category"><option value="">All categories</option>${S.categories.map(c=>`<option value="${esc(c.id)}">${esc(c.name)}</option>`).join('')}</select><select id="sf" aria-label="Stock"><option value="">All stock</option><option value="low">Low stock</option><option value="out">Out of stock</option><option value="hidden">Hidden</option></select></div>
+    <div class="tbl"><table><thead><tr><th></th><th>Product</th><th>SKU</th><th>Category</th><th>Stock</th><th class="num">Price</th><th class="num">Margin</th></tr></thead><tbody id="rows"></tbody></table></div>`;
+  const draw = ()=>{
+    const q=$('#q').value.toLowerCase(), cf=$('#cf').value, sf=$('#sf').value;
+    const rows = S.products.filter(p=>(!cf||p.category_id===cf) && (!q||[p.name,p.sku,p.brand].join(' ').toLowerCase().includes(q)) && (!sf || (sf==='low'&&p.stock>0&&p.stock<=p.low_stock_at) || (sf==='out'&&p.stock<=0) || (sf==='hidden'&&!p.active)));
+    $('#rows').innerHTML = rows.length ? rows.map(p=>`<tr data-id="${esc(p.id)}"><td>${p.images&&p.images[0]?`<img class="thumb" src="${esc(p.images[0])}" alt="">`:'<span class="thumb"></span>'}</td><td>${esc(p.name)}<br><small style="color:var(--muted)">${esc(p.brand)}</small></td><td>${esc(p.sku)}</td><td>${esc(catName(p.category_id))}</td><td>${stockBadge(p)}</td><td class="num">${eur(p.price)}</td><td class="num">${p.cost?Math.round((p.price/(1+(Number(S.settings.vat_rate)||19)/100)-p.cost)/(p.price/(1+(Number(S.settings.vat_rate)||19)/100))*100)+'%':'—'}</td></tr>`).join('') : `<tr><td colspan="7" class="empty">No products match. Add your first product with “Add product”.</td></tr>`;
+    document.querySelectorAll('#rows tr[data-id]').forEach(tr=>tr.onclick=()=>productForm(S.products.find(p=>p.id===tr.dataset.id)));
+  };
+  $('#q').oninput=draw; $('#cf').onchange=draw; $('#sf').onchange=draw; draw();
+  $('#newp').onclick=()=>productForm();
+}
+function productForm(p){
+  p = p || {name:'',sku:'',brand:'',description:'',category_id:'',price:'',compare_at_price:'',cost:'',stock:0,low_stock_at:3,weight_g:'',images:[],active:true};
+  let images = [...(p.images||[])];
+  openDrawer(`
+    <div class="dh"><h2 style="margin:0">${p.id?'Edit product':'Add product'}</h2><button class="btn ghost sm" id="x">Close</button></div>
+    <div class="db">
+      <div class="f"><label for="pn">Name</label><input id="pn" value="${esc(p.name)}"></div>
+      <div class="row2"><div class="f"><label for="pb">Brand</label><input id="pb" value="${esc(p.brand)}"></div><div class="f"><label for="ps">SKU</label><input id="ps" value="${esc(p.sku)}"></div></div>
+      <div class="f"><label for="pc">Category</label><select id="pc"><option value="">No category</option>${S.categories.map(c=>`<option value="${esc(c.id)}" ${c.id===p.category_id?'selected':''}>${esc(c.name)}</option>`).join('')}</select></div>
+      <div class="row3"><div class="f"><label for="pp">Price incl. VAT (€)</label><input id="pp" type="number" step="0.01" min="0" value="${esc(p.price)}"></div><div class="f"><label for="pcp">Old price (€)</label><input id="pcp" type="number" step="0.01" min="0" value="${esc(p.compare_at_price??'')}"></div><div class="f"><label for="pco">Your cost (€)</label><input id="pco" type="number" step="0.01" min="0" value="${esc(p.cost??'')}"></div></div>
+      <div class="row3"><div class="f"><label for="pst">Stock</label><input id="pst" type="number" step="1" value="${esc(p.stock)}"></div><div class="f"><label for="pl">Warn me at</label><input id="pl" type="number" step="1" min="0" value="${esc(p.low_stock_at)}"></div><div class="f"><label for="pw">Weight (g)</label><input id="pw" type="number" step="1" min="0" value="${esc(p.weight_g??'')}"></div></div>
+      <div class="f"><label for="pd">Description</label><textarea id="pd">${esc(p.description)}</textarea></div>
+      <div class="f"><label for="pi">Photos</label><input id="pi" type="file" accept="image/*" multiple><div class="imgs" id="imgs"></div></div>
+      <label class="check"><input type="checkbox" id="pa" ${p.active?'checked':''}> Show in the shop</label>
+    </div>
+    <div class="df">${p.id?'<button class="btn danger" id="del">Delete</button>':'<span></span>'}<button class="btn" id="save">Save product</button></div>`);
+  const drawImgs = ()=>{ $('#imgs').innerHTML = images.map((u,i)=>`<div><img src="${esc(u)}" alt=""><button data-i="${i}" aria-label="Remove photo">×</button></div>`).join(''); document.querySelectorAll('#imgs button').forEach(b=>b.onclick=()=>{ images.splice(b.dataset.i,1); drawImgs(); }); };
+  drawImgs();
+  $('#pi').onchange = async e=>{ for(const f of e.target.files){ try{ images.push(await db.upload(f)); drawImgs(); }catch(err){ toast('Photo upload failed: '+err.message); } } e.target.value=''; };
+  $('#x').onclick = closeDrawer;
+  $('#save').onclick = async()=>{
+    const name=$('#pn').value.trim(); if(!name) return toast('The product needs a name');
+    const price=parseFloat($('#pp').value); if(!(price>=0)) return toast('Add a price');
+    const num = v => v===''?null:Number(v);
+    try{ await db.save('products',{...(p.id?{id:p.id}:{}),name,slug:p.slug||slugify(name)+'-'+Math.random().toString(36).slice(2,6),brand:$('#pb').value,sku:$('#ps').value||null,category_id:$('#pc').value||null,price,compare_at_price:num($('#pcp').value),cost:num($('#pco').value),stock:parseInt($('#pst').value)||0,low_stock_at:parseInt($('#pl').value)||0,weight_g:num($('#pw').value),description:$('#pd').value,images,active:$('#pa').checked,updated_at:new Date().toISOString()});
+      toast('Product saved'); closeDrawer(); await refresh(); }catch(e){ toast('Could not save: '+e.message); }
+  };
+  if($('#del')) $('#del').onclick = async()=>{ if(!$('#del').dataset.sure){ $('#del').dataset.sure=1; $('#del').textContent='Click again to delete for good'; return; } await db.remove('products',p.id); toast('Product deleted'); closeDrawer(); await refresh(); };
+}
+
+/* ---------- categories ---------- */
+function vCategories(){
+  $('#view').innerHTML = `
+    <div class="top"><h1>Categories</h1></div>
+    <div class="tools"><input id="cn" placeholder="New category name" aria-label="New category name"><button class="btn" id="add">Add category</button></div>
+    <div class="tbl"><table><thead><tr><th>Name</th><th class="num">Products</th><th></th></tr></thead><tbody>${S.categories.map(c=>`<tr><td><input value="${esc(c.name)}" data-id="${esc(c.id)}" aria-label="Category name" style="background:transparent;border:0;width:100%"></td><td class="num">${S.products.filter(p=>p.category_id===c.id).length}</td><td class="num"><button class="btn danger sm" data-del="${esc(c.id)}">Delete</button></td></tr>`).join('') || '<tr><td colspan="3" class="empty">No categories yet.</td></tr>'}</tbody></table></div>`;
+  $('#add').onclick = async()=>{ const n=$('#cn').value.trim(); if(!n) return; await db.save('categories',{name:n,slug:slugify(n),position:S.categories.length+1}); toast('Category added'); await refresh(); };
+  document.querySelectorAll('tbody input[data-id]').forEach(inp=>inp.onchange=async()=>{ const c=S.categories.find(x=>x.id===inp.dataset.id); await db.save('categories',{...c,name:inp.value.trim()}); toast('Renamed'); await loadAll(); });
+  document.querySelectorAll('[data-del]').forEach(b=>b.onclick=async e=>{ e.stopPropagation(); if(!b.dataset.sure){ b.dataset.sure=1; b.textContent='Sure?'; return; } await db.remove('categories',b.dataset.del); await refresh(); });
+}
+
+/* ---------- customers ---------- */
+function vCustomers(){
+  $('#view').innerHTML = `
+    <div class="top"><h1>Customers</h1></div>
+    <div class="tools"><input id="q" placeholder="Search name, email or phone" aria-label="Search customers"></div>
+    <div class="tbl"><table><thead><tr><th>Name</th><th>Email</th><th>Phone</th><th>City</th><th class="num">Orders</th><th class="num">Spent</th></tr></thead><tbody id="rows"></tbody></table></div>`;
+  const draw=()=>{ const q=$('#q').value.toLowerCase();
+    const rows=S.customers.filter(c=>!q||[c.name,c.email,c.phone].join(' ').toLowerCase().includes(q));
+    $('#rows').innerHTML = rows.length? rows.map(c=>{ const os=S.orders.filter(o=>o.customer_id===c.id && o.payment_status==='paid'); return `<tr data-id="${esc(c.id)}"><td>${esc(c.name)}</td><td>${esc(c.email)}</td><td>${esc(c.phone)}</td><td>${esc(c.city)}</td><td class="num">${os.length}</td><td class="num">${eur(os.reduce((s,o)=>s+Number(o.total),0))}</td></tr>`; }).join('') : '<tr><td colspan="6" class="empty">No customers yet. They are added automatically with each order.</td></tr>';
+    document.querySelectorAll('#rows tr[data-id]').forEach(tr=>tr.onclick=()=>customerForm(S.customers.find(c=>c.id===tr.dataset.id)));
+  };
+  $('#q').oninput=draw; draw();
+}
+function customerForm(c){
+  const os = S.orders.filter(o=>o.customer_id===c.id);
+  openDrawer(`
+    <div class="dh"><h2 style="margin:0">${esc(c.name||'Customer')}</h2><button class="btn ghost sm" id="x">Close</button></div>
+    <div class="db">
+      <div class="f"><label for="cn">Name</label><input id="cn" value="${esc(c.name)}"></div>
+      <div class="row2"><div class="f"><label for="ce">Email</label><input id="ce" type="email" value="${esc(c.email)}"></div><div class="f"><label for="cp">Phone</label><input id="cp" value="${esc(c.phone)}"></div></div>
+      <div class="f"><label for="ca">Address</label><input id="ca" value="${esc(c.address)}"></div>
+      <div class="row2"><div class="f"><label for="cc">City</label><input id="cc" value="${esc(c.city)}"></div><div class="f"><label for="cz">Postcode</label><input id="cz" value="${esc(c.postcode)}"></div></div>
+      <div class="f"><label for="cno">Notes</label><textarea id="cno">${esc(c.notes)}</textarea></div>
+      <h2>Orders</h2>${os.length?`<ul class="list">${os.map(o=>`<li><span>#${esc(o.number)} · ${fmtDate(o.created_at)}</span><span>${eur(o.total)}</span></li>`).join('')}</ul>`:'<p style="color:var(--muted)">No orders.</p>'}
+    </div>
+    <div class="df"><span></span><button class="btn" id="save">Save customer</button></div>`);
+  $('#x').onclick=closeDrawer;
+  $('#save').onclick=async()=>{ await db.save('customers',{...c,name:$('#cn').value,email:$('#ce').value||null,phone:$('#cp').value,address:$('#ca').value,city:$('#cc').value,postcode:$('#cz').value,notes:$('#cno').value}); toast('Customer saved'); closeDrawer(); await refresh(); };
+}
+
+/* ---------- discounts ---------- */
+function vDiscounts(){
+  const label = d => d.type==='percent'?`${d.value}% off`:d.type==='fixed'?`${eur(d.value)} off`:'Free shipping';
+  $('#view').innerHTML = `
+    <div class="top"><h1>Discounts</h1><button class="btn" id="newd">Add discount code</button></div>
+    <div class="tbl"><table><thead><tr><th>Code</th><th>Discount</th><th>Min. order</th><th>Used</th><th>Valid</th><th>Status</th></tr></thead><tbody>${S.discounts.map(d=>`<tr data-id="${esc(d.id)}"><td><strong>${esc(d.code)}</strong></td><td>${label(d)}</td><td>${Number(d.min_order)?eur(d.min_order):'—'}</td><td>${d.used}${d.max_uses?' / '+d.max_uses:''}</td><td>${esc(d.starts_at||'')}${d.ends_at?' → '+esc(d.ends_at):''}</td><td>${d.active?'<span class="badge b-paid">Active</span>':'<span class="badge b-off">Off</span>'}</td></tr>`).join('')||'<tr><td colspan="6" class="empty">No discount codes yet.</td></tr>'}</tbody></table></div>`;
+  $('#newd').onclick=()=>discountForm();
+  document.querySelectorAll('tbody tr[data-id]').forEach(tr=>tr.onclick=()=>discountForm(S.discounts.find(d=>d.id===tr.dataset.id)));
+}
+function discountForm(d){
+  d = d || {code:'',type:'percent',value:10,min_order:0,max_uses:'',starts_at:'',ends_at:'',active:true};
+  openDrawer(`
+    <div class="dh"><h2 style="margin:0">${d.id?'Edit discount':'Add discount code'}</h2><button class="btn ghost sm" id="x">Close</button></div>
+    <div class="db">
+      <div class="f"><label for="dc">Code customers type</label><input id="dc" value="${esc(d.code)}" style="text-transform:uppercase"></div>
+      <div class="row2"><div class="f"><label for="dt">Type</label><select id="dt"><option value="percent" ${d.type==='percent'?'selected':''}>Percent off</option><option value="fixed" ${d.type==='fixed'?'selected':''}>Euro amount off</option><option value="free_shipping" ${d.type==='free_shipping'?'selected':''}>Free shipping</option></select></div><div class="f"><label for="dv">Amount</label><input id="dv" type="number" step="0.01" min="0" value="${esc(d.value)}"></div></div>
+      <div class="row2"><div class="f"><label for="dm">Minimum order (€)</label><input id="dm" type="number" step="0.01" min="0" value="${esc(d.min_order??0)}"></div><div class="f"><label for="du">Max uses (empty = unlimited)</label><input id="du" type="number" min="1" value="${esc(d.max_uses??'')}"></div></div>
+      <div class="row2"><div class="f"><label for="ds">Starts</label><input id="ds" type="date" value="${esc(d.starts_at||'')}"></div><div class="f"><label for="de">Ends</label><input id="de" type="date" value="${esc(d.ends_at||'')}"></div></div>
+      <label class="check"><input type="checkbox" id="da" ${d.active?'checked':''}> Active</label>
+    </div>
+    <div class="df">${d.id?'<button class="btn danger" id="del">Delete</button>':'<span></span>'}<button class="btn" id="save">Save code</button></div>`);
+  $('#x').onclick=closeDrawer;
+  $('#save').onclick=async()=>{ const code=$('#dc').value.trim().toUpperCase(); if(!code) return toast('Add a code');
+    try{ await db.save('discounts',{...(d.id?{id:d.id,used:d.used}:{used:0}),code,type:$('#dt').value,value:Number($('#dv').value)||0,min_order:Number($('#dm').value)||0,max_uses:$('#du').value?parseInt($('#du').value):null,starts_at:$('#ds').value||null,ends_at:$('#de').value||null,active:$('#da').checked}); toast('Discount saved'); closeDrawer(); await refresh(); }catch(e){ toast('Could not save: '+e.message); } };
+  if($('#del')) $('#del').onclick=async()=>{ if(!$('#del').dataset.sure){ $('#del').dataset.sure=1; $('#del').textContent='Click again to delete'; return; } await db.remove('discounts',d.id); closeDrawer(); await refresh(); };
+}
+
+/* ---------- settings ---------- */
+function vSettings(){
+  const s = S.settings;
+  $('#view').innerHTML = `
+    <div class="top"><h1>Settings</h1></div>
+    <div class="grid2">
+      <div class="card">
+        <h2>Shop details</h2>
+        <div class="f"><label for="sn">Shop name</label><input id="sn" value="${esc(s.shop_name)}"></div>
+        <div class="row2"><div class="f"><label for="se">Order email</label><input id="se" type="email" value="${esc(s.email)}"></div><div class="f"><label for="sp">Phone</label><input id="sp" value="${esc(s.phone)}"></div></div>
+        <div class="f"><label for="sa">Pickup address</label><input id="sa" value="${esc(s.address)}"></div>
+      </div>
+      <div class="card">
+        <h2>Prices, VAT and delivery</h2>
+        <div class="row2"><div class="f"><label for="sv">VAT rate (%)</label><input id="sv" type="number" step="0.01" value="${esc(s.vat_rate)}"></div><div class="f"><label for="scur">Currency</label><input id="scur" value="${esc(s.currency)}" disabled></div></div>
+        <div class="row2"><div class="f"><label for="ssf">Shipping price (€)</label><input id="ssf" type="number" step="0.01" value="${esc(s.shipping_flat)}"></div><div class="f"><label for="sfo">Free shipping over (€)</label><input id="sfo" type="number" step="0.01" value="${esc(s.free_shipping_over)}"></div></div>
+        <label class="check"><input type="checkbox" id="spk" ${s.pickup_enabled?'checked':''}> Allow free pickup at the studio</label>
+      </div>
+      <div class="card">
+        <h2>Payments</h2>
+        <p style="color:var(--muted)">Card payments (Stripe) get connected when we build the customer side of the shop. Until then you can record payments by hand on each order.</p>
+      </div>
+      <div class="card">
+        <h2>Backup</h2>
+        <p style="color:var(--muted);margin-bottom:12px">Copy all products and orders as text, to keep a backup or open in a spreadsheet tool.</p>
+        <button class="btn ghost" id="exp">Copy products as CSV</button> <button class="btn ghost" id="expo">Copy orders as CSV</button>
+      </div>
+    </div>
+    <div style="margin-top:18px"><button class="btn" id="save">Save settings</button></div>`;
+  $('#save').onclick=async()=>{ try{ await db.save('settings',{...s,id:1,shop_name:$('#sn').value,email:$('#se').value,phone:$('#sp').value,address:$('#sa').value,vat_rate:Number($('#sv').value)||0,shipping_flat:Number($('#ssf').value)||0,free_shipping_over:Number($('#sfo').value)||0,pickup_enabled:$('#spk').checked}); toast('Settings saved'); await refresh(); location.hash='#settings'; }catch(e){ toast('Could not save: '+e.message); } };
+  const csv = (rows,cols)=>[cols.join(','),...rows.map(r=>cols.map(c=>'"'+String(Array.isArray(r[c])?r[c].join(' '):r[c]??'').replace(/"/g,'""')+'"').join(','))].join('\n');
+  const copy = async t=>{ try{ await navigator.clipboard.writeText(t); toast('Copied'); }catch{ toast('Copy was blocked by the browser'); } };
+  $('#exp').onclick=()=>copy(csv(S.products,['name','sku','brand','price','cost','stock','active']));
+  $('#expo').onclick=()=>copy(csv(S.orders,['number','created_at','customer_name','customer_email','status','payment_status','total']));
+}
+
+/* ---------- login & start ---------- */
+function loginView(msg=''){
+  $('#root').innerHTML = `<form class="login" id="lf"><img src="../logo.png" alt="SKY46"><h1 style="margin-bottom:6px">Shop admin</h1><p style="color:var(--muted);margin-bottom:20px">Sign in to manage your shop.</p>
+    <div class="f"><label for="le">Email</label><input id="le" type="email" autocomplete="username" required></div>
+    <div class="f"><label for="lp">Password</label><input id="lp" type="password" autocomplete="current-password" required></div>
+    <p style="color:var(--bad);min-height:22px">${esc(msg)}</p><button class="btn" style="width:100%">Sign in</button></form>`;
+  $('#lf').onsubmit = async e=>{ e.preventDefault(); const {error}=await sb.auth.signInWithPassword({email:$('#le').value,password:$('#lp').value}); if(error) return loginView('Wrong email or password.'); start(); };
+}
+async function start(){
+  try{
+    if(LIVE){ const {data:{session}} = await sb.auth.getSession(); if(!session) return loginView(); }
+    else demo.seed();
+    await loadAll(); shell(); route();
+  }catch(e){ $('#root').innerHTML = `<div class="login"><h1>Can't reach the shop database</h1><p style="color:var(--muted);margin-top:10px">${esc(e.message)}</p><button class="btn" style="margin-top:16px" onclick="location.reload()">Try again</button></div>`; }
+}
+addEventListener('hashchange', ()=>{ if($('#view')) route(); });
+start();
+}
+</script>
+</body>
+</html>
