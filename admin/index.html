@@ -31,6 +31,8 @@
   aside a.nav:hover{background:var(--panel2)}
   aside a.nav.on{background:var(--panel2);color:#fff;box-shadow:inset 3px 0 0 var(--cyan)}
   .pill{font-size:12px;background:var(--grad);color:#fff;border-radius:99px;padding:1px 8px}
+  .navh{font-size:11px;letter-spacing:.08em;color:var(--muted);padding:16px 12px 4px}
+  aside{overflow-y:auto}
   aside .foot{margin-top:auto;font-size:12px;color:var(--muted);padding:8px}
   main{padding:28px clamp(16px,3vw,40px) 60px}
   .top{display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap;margin-bottom:22px}
@@ -64,7 +66,7 @@
   .empty{padding:40px;text-align:center;color:var(--muted)}
   /* drawer */
   .scrim{position:fixed;inset:0;background:rgba(0,0,0,.6);display:none;z-index:40}
-  .drawer{position:fixed;top:0;right:0;height:100vh;width:min(560px,100vw);background:var(--panel);border-left:1px solid var(--line);z-index:50;transform:translateX(100%);transition:transform .25s;display:flex;flex-direction:column}
+  .drawer{position:fixed;top:0;right:0;height:100vh;width:min(640px,100vw);background:var(--panel);border-left:1px solid var(--line);z-index:50;transform:translateX(100%);transition:transform .25s;display:flex;flex-direction:column}
   .open .scrim{display:block}.open .drawer{transform:none}
   .dh{display:flex;justify-content:space-between;align-items:center;padding:18px 22px;border-bottom:1px solid var(--line)}
   .db{padding:20px 22px;overflow-y:auto;flex:1}
@@ -167,6 +169,18 @@ const demo = {
     this.write('discounts',[{id:uid(),code:'WELCOME10',type:'percent',value:10,min_order:0,max_uses:null,used:0,starts_at:null,ends_at:null,active:true,created_at:new Date().toISOString()}]);
     this.write('settings',[{id:1,shop_name:'SKY46 Detail Center',email:'',phone:'+357 96 857595',address:'Mykonou 34, Tseri 2480, Nicosia, Cyprus',currency:'EUR',vat_rate:19,shipping_flat:4,free_shipping_over:60,pickup_enabled:true,low_stock_email:true}]);
     this.write('seeded',true);
+  },
+  seedBilling(){
+    if (this.read('seeded_billing')) return;
+    const c = (this.read('customers')||[])[0];
+    const it = [{id:uid(),name:'EXECUTIVE CAR WASH',rate:60,unit:'pcs',active:true},{id:uid(),name:'Ceramic coating Pro package',rate:1100,unit:'box',active:true},{id:uid(),name:'Interior detailing',rate:200,unit:'box',active:true}];
+    const t = new Date(); const iso = n=>{ const d=new Date(t); d.setDate(d.getDate()+n); return d.toISOString().slice(0,10); };
+    const mk = (kind,number,days,lines,status,due,paid)=>{ const sub=lines.reduce((s,l)=>s+l.qty*l.rate,0), vat=Math.round(sub*19)/100; return {id:uid(),kind,number,issue_date:iso(days),due_date:due==null?null:iso(due),customer_id:c&&c.id,customer_name:c?c.name:'Demo customer',status,subject:null,reference:null,lines,vat_mode:'add',vat_rate:19,discount:0,subtotal:sub,vat_total:vat,total:sub+vat,paid_total:paid?sub+vat:0,payment_mode:kind==='receipt'?'Cash':null,notes:'',terms:'',created_at:new Date().toISOString()}; };
+    this.write('billing_items',it);
+    this.write('docs',[mk('invoice','1',-20,[{name:'Ceramic coating Pro package',description:'Demo',qty:1,rate:1100}],'sent',-5,false),mk('invoice','2',-3,[{name:'EXECUTIVE CAR WASH',description:'',qty:2,rate:60}],'paid',-3,true),mk('quote','QT-000001',-1,[{name:'Interior detailing',description:'',qty:1,rate:200}],'sent',13,false),mk('receipt','SR-00001',0,[{name:'EXECUTIVE CAR WASH',description:'',qty:1,rate:60}],'paid',null,true)]);
+    this.write('payments',[]); this.write('expenses',[{id:uid(),spent_on:iso(-2),category:'Materials and supplies',vendor:'Demo supplier',amount:120,notes:'',created_at:new Date().toISOString()}]);
+    const st=(this.read('settings')||[{}])[0]; this.write('settings',[{...st,company_name:'FOURTYSIX AUTOMOTIVES LTD',company_reg:'602689270',bill_address:'Mykonou 32, Tseri Industrial Area, 2054 Nicosia, Cyprus',bill_email:'fourtysixautomotives@gmail.com',bank_name:'Eurobank',iban:'CY00 DEMO',director:'ANDREAS LEFKATIS',due_days:0,quote_days:14,inv_notes:'Thank you for your business.',inv_terms:'IT WAS A PLEASURE DOING BUSINESS WITH YOU',quote_notes:'ALL PRICES ARE EXCLUSIVE OF VAT'}]);
+    this.write('seeded_billing',true);
   }
 };
 
@@ -202,27 +216,32 @@ const db = {
 };
 
 /* ---------- state ---------- */
-const S = { products:[], categories:[], orders:[], items:[], customers:[], discounts:[], settings:{} };
+const S = { products:[], categories:[], orders:[], items:[], customers:[], discounts:[], settings:{}, docs:[], payments:[], expenses:[], bitems:[] };
 async function loadAll(){
   const [products,categories,orders,customers,discounts,settings] = await Promise.all([
     db.list('products'), db.list('categories','position',true), db.list('orders'), db.list('customers'), db.list('discounts'), db.list('settings','id',true)]);
   Object.assign(S,{products,categories,orders,customers,discounts,settings:settings[0]||{}});
   S.items = LIVE ? (await sb.from('order_items').select('*')).data || [] : (demo.read('order_items')||[]);
+  try{
+    const [docs,payments,expenses,bitems] = await Promise.all([db.list('docs','issue_date'), db.list('payments','paid_on'), db.list('expenses','spent_on'), db.list('billing_items','name',true)]);
+    Object.assign(S,{docs,payments,expenses,bitems});
+  }catch(e){ console.warn('Billing tables not ready yet', e); S.billingMissing = true; }
 }
 const catName = id => (S.categories.find(c=>c.id===id)||{}).name || '—';
 const stockBadge = p => !p.active ? '<span class="badge b-off">Hidden</span>' : p.stock<=0 ? '<span class="badge b-out">Out of stock</span>' : p.stock<=p.low_stock_at ? `<span class="badge b-low">Low · ${p.stock}</span>` : `<span class="badge">${p.stock} in stock</span>`;
 
 /* ---------- shell ---------- */
-const VIEWS = {dashboard:'Dashboard', insights:'Insights', orders:'Orders', products:'Products', categories:'Categories', customers:'Customers', discounts:'Discounts', settings:'Settings'};
+const VIEWS = {dashboard:'Dashboard', insights:'Insights', '-studio':'Studio billing', invoices:'Invoices', quotes:'Quotes', receipts:'Sales receipts', credits:'Credit notes', payments:'Payments received', expenses:'Expenses', pricelist:'Price list', reports:'Reports', '-shop':'Online shop', orders:'Orders', products:'Products', categories:'Categories', discounts:'Discounts', '-all':'Everyone', customers:'Customers', settings:'Settings'};
 function shell(){
   const newOrders = S.orders.filter(o=>o.status==='new'||o.status==='paid').length;
   const low = S.products.filter(p=>p.active && p.stock<=p.low_stock_at).length;
+  const overdue = S.docs.filter(d=>d.kind==='invoice' && docState(d)==='overdue').length;
   $('#root').innerHTML = `
   <div class="mtop"><button class="btn ghost sm" id="menu" aria-label="Open menu">Menu</button><strong>SKY46 Admin</strong></div>
   <div class="app">
     <aside>
-      <div class="brand"><img src="../logo.png" alt=""><div>SKY46<small>Shop admin</small></div></div>
-      ${Object.entries(VIEWS).map(([k,v])=>`<a class="nav" data-v="${k}" href="#${k}">${v}${k==='orders'&&newOrders?`<span class="pill">${newOrders}</span>`:''}${k==='products'&&low?`<span class="pill">${low} low</span>`:''}</a>`).join('')}
+      <div class="brand"><img src="../logo.png" alt=""><div>SKY46<small>Business admin</small></div></div>
+      ${Object.entries(VIEWS).map(([k,v])=>k[0]==='-'?`<div class="navh">${v}</div>`:`<a class="nav" data-v="${k}" href="#${k}">${v}${k==='orders'&&newOrders?`<span class="pill">${newOrders}</span>`:''}${k==='products'&&low?`<span class="pill">${low} low</span>`:''}${k==='invoices'&&overdue?`<span class="pill">${overdue} late</span>`:''}</a>`).join('')}
       <div class="foot">${LIVE?`<button class="btn ghost sm" id="logout">Sign out</button>`:'Demo mode'}<br><a href="../" target="_blank" rel="noopener">View shop</a></div>
     </aside>
     <main><div id="demo"></div><div id="view"></div></main>
@@ -234,10 +253,11 @@ function shell(){
   if ($('#logout')) $('#logout').onclick = async()=>{ await sb.auth.signOut(); location.reload(); };
 }
 function route(){
-  const v = (location.hash.slice(1)||'dashboard'); const view = VIEWS[v] ? v : 'dashboard';
+  const v = (location.hash.slice(1)||'dashboard'); const view = VIEWS[v] && v[0]!=='-' ? v : 'dashboard';
   document.body.classList.remove('menu-open');
   document.querySelectorAll('a.nav').forEach(a=>a.classList.toggle('on',a.dataset.v===view));
-  ({dashboard:vDashboard,insights:vInsights,orders:vOrders,products:vProducts,categories:vCategories,customers:vCustomers,discounts:vDiscounts,settings:vSettings})[view]();
+  if(S.billingMissing && ['invoices','quotes','receipts','credits','payments','expenses','pricelist','reports'].includes(view)){ $('#view').innerHTML='<div class="card"><h2>Billing is almost ready</h2><p style="color:var(--muted)">The database still needs its billing tables. Claude is setting this up.</p></div>'; return; }
+  ({dashboard:vDashboard,insights:vInsights,invoices:()=>vDocs('invoice'),quotes:()=>vDocs('quote'),receipts:()=>vDocs('receipt'),credits:()=>vDocs('credit'),payments:vPayments,expenses:vExpenses,pricelist:vPriceList,reports:vReports,orders:vOrders,products:vProducts,categories:vCategories,customers:vCustomers,discounts:vDiscounts,settings:vSettings})[view]();
 }
 function openDrawer(html){ $('#drawer').innerHTML = html; $('#dwrap').classList.add('open'); const f=$('#drawer input,#drawer select,#drawer textarea'); if(f) f.focus(); }
 function closeDrawer(){ $('#dwrap').classList.remove('open'); }
@@ -258,13 +278,21 @@ function vDashboard(){
   const sold = {}; S.items.forEach(it=>{ sold[it.name]=(sold[it.name]||0)+it.qty; });
   const best = Object.entries(sold).sort((a,b)=>b[1]-a[1]).slice(0,5);
   $('#view').innerHTML = `
-    <div class="top"><h1>Dashboard</h1><button class="btn" id="neworder">New order</button></div>
+    <div class="top"><h1>Dashboard</h1><div class="tools" style="margin:0"><button class="btn" id="newinv">New invoice</button><button class="btn ghost" id="newq">New quote</button><button class="btn ghost" id="neworder">New shop order</button></div></div>
     <div class="cards">
       <div class="card"><div class="k">Sales today</div><div class="v">${eur(today.reduce((s,o)=>s+Number(o.total),0))}</div></div>
       <div class="card"><div class="k">Sales this month</div><div class="v">${eur(month.reduce((s,o)=>s+Number(o.total),0))}</div></div>
       <div class="card"><div class="k">Orders to ship</div><div class="v">${toShip.length}</div></div>
       <div class="card"><div class="k">Low or out of stock</div><div class="v">${low.length}</div></div>
     </div>
+    ${(()=>{ const m=todayISO().slice(0,7); const studio=S.docs.filter(d=>(d.issue_date||'').startsWith(m)).reduce((s,d)=>s+saleValue(d),0);
+      const open=S.docs.filter(d=>d.kind==='invoice'&&['sent','partial'].includes(d.status)); const late=open.filter(d=>docState(d)==='overdue');
+      const qs=S.docs.filter(d=>d.kind==='quote'&&docState(d)==='sent');
+      return `<div class="cards">
+      <div class="card"><div class="k">Studio sales this month</div><div class="v">${eur(studio)}</div><div class="sub"><a href="#invoices">Invoices</a> and <a href="#receipts">receipts</a></div></div>
+      <div class="card"><div class="k">Customers owe you</div><div class="v">${eur(open.reduce((s,d)=>s+balance(d),0))}</div><div class="sub">${open.length} unpaid invoice${open.length===1?'':'s'}</div></div>
+      <div class="card"><div class="k">Overdue</div><div class="v" style="color:${late.length?'var(--bad)':'inherit'}">${late.length}</div><div class="sub">${eur(late.reduce((s,d)=>s+balance(d),0))}</div></div>
+      <div class="card"><div class="k">Quotes waiting</div><div class="v">${qs.length}</div><div class="sub">${eur(qs.reduce((s,d)=>s+Number(d.total),0))}</div></div></div>`; })()}
     <div class="grid2">
       <div class="card"><h2>Sales, last 14 days</h2><div class="bars">${days.map(x=>`<div style="height:${x.t/max*100}%" title="${x.d.toLocaleDateString('en-GB')}: ${eur(x.t)}"><span>${x.d.getDate()}</span></div>`).join('')}</div><div style="height:22px"></div></div>
       <div class="card"><h2>Restock soon</h2>${low.length?`<ul class="list">${low.slice(0,6).map(p=>`<li><a href="#products" data-p="${esc(p.id)}">${esc(p.name)}</a>${stockBadge(p)}</li>`).join('')}</ul>`:'<p class="k" style="color:var(--muted)">Everything is in stock.</p>'}</div>
@@ -272,6 +300,7 @@ function vDashboard(){
       <div class="card"><h2>Best sellers</h2>${best.length?`<ul class="list">${best.map(([n,q])=>`<li><span>${esc(n)}</span><span>${q} sold</span></li>`).join('')}</ul>`:'<p style="color:var(--muted)">No sales yet.</p>'}</div>
     </div>`;
   $('#neworder').onclick = ()=>orderForm();
+  $('#newinv').onclick = ()=>docForm({kind:'invoice'}); $('#newq').onclick = ()=>docForm({kind:'quote'});
   document.querySelectorAll('[data-p]').forEach(a=>a.onclick=()=>setTimeout(()=>productForm(S.products.find(p=>p.id===a.dataset.p)),0));
   document.querySelectorAll('[data-o]').forEach(a=>a.onclick=()=>setTimeout(()=>orderView(S.orders.find(o=>o.id===a.dataset.o)),0));
 }
@@ -342,6 +371,15 @@ function vInsights(){
   $('#view').innerHTML = `
     <div class="top"><h1>Insights</h1>
       <div class="seg" role="group" aria-label="Period">${Object.entries(label).map(([k,v])=>`<button data-r="${k}" aria-pressed="${k===insightRange}">${v}</button>`).join('')}</div></div>
+    ${(()=>{ const a=from.toISOString().slice(0,10); const inP=d=>(d.issue_date||'')>=a; const pa=prevFrom?prevFrom.toISOString().slice(0,10):null; const inPrev=d=>pa&&(d.issue_date||'')>=pa&&(d.issue_date||'')<a;
+      const st=S.docs.filter(inP).reduce((s,d)=>s+saleValue(d),0), stp=S.docs.filter(inPrev).reduce((s,d)=>s+saleValue(d),0);
+      const ex=S.expenses.filter(e=>(e.spent_on||'')>=a).reduce((s,e)=>s+Number(e.amount),0);
+      return `<h2 style="margin-top:6px">Studio and shop together</h2><div class="cards">
+      <div class="card"><div class="k">Studio sales (invoices + receipts)</div><div class="v">${eur(st)}</div>${delta(st,prev&&stp)}</div>
+      <div class="card"><div class="k">Shop sales</div><div class="v">${eur(cur.revenue)}</div></div>
+      <div class="card"><div class="k">Expenses</div><div class="v">${eur(ex)}</div><div class="sub"><a href="#expenses">See expenses</a></div></div>
+      <div class="card"><div class="k">All sales minus expenses</div><div class="v" style="color:${st+cur.revenue-ex>=0?'var(--ok)':'var(--bad)'}">${eur(st+cur.revenue-ex)}</div><div class="sub">before shop product costs</div></div></div>
+      <h2 style="margin-top:6px">Online shop</h2>`; })()}
     <div class="cards">
       <div class="card"><div class="k">Sales (incl. VAT)</div><div class="v">${eur(cur.revenue)}</div>${delta(cur.revenue,prev&&prev.revenue)}</div>
       <div class="card"><div class="k">Profit</div><div class="v" style="color:${cur.profit>=0?'var(--ok)':'var(--bad)'}">${eur(cur.profit)}</div>${delta(cur.profit,prev&&prev.profit)}</div>
@@ -554,31 +592,39 @@ function vCategories(){
 /* ---------- customers ---------- */
 function vCustomers(){
   $('#view').innerHTML = `
-    <div class="top"><h1>Customers</h1></div>
-    <div class="tools"><input id="q" placeholder="Search name, email or phone" aria-label="Search customers"></div>
-    <div class="tbl"><table><thead><tr><th>Name</th><th>Email</th><th>Phone</th><th>City</th><th class="num">Orders</th><th class="num">Spent</th></tr></thead><tbody id="rows"></tbody></table></div>`;
+    <div class="top"><h1>Customers</h1><button class="btn" id="newc">Add customer</button></div>
+    <div class="tools"><input id="q" placeholder="Search name, company, email or phone" aria-label="Search customers"></div>
+    <div class="tbl"><table><thead><tr><th>Name</th><th>Company</th><th>Email</th><th>Phone</th><th class="num">Shop orders</th><th class="num">Invoiced</th><th class="num">Owes you</th></tr></thead><tbody id="rows"></tbody></table></div>`;
+  $('#newc').onclick=()=>customerForm({name:'',country:'Cyprus'});
   const draw=()=>{ const q=$('#q').value.toLowerCase();
-    const rows=S.customers.filter(c=>!q||[c.name,c.email,c.phone].join(' ').toLowerCase().includes(q));
-    $('#rows').innerHTML = rows.length? rows.map(c=>{ const os=S.orders.filter(o=>o.customer_id===c.id && o.payment_status==='paid'); return `<tr data-id="${esc(c.id)}"><td>${esc(c.name)}</td><td>${esc(c.email)}</td><td>${esc(c.phone)}</td><td>${esc(c.city)}</td><td class="num">${os.length}</td><td class="num">${eur(os.reduce((s,o)=>s+Number(o.total),0))}</td></tr>`; }).join('') : '<tr><td colspan="6" class="empty">No customers yet. They are added automatically with each order.</td></tr>';
+    const rows=S.customers.filter(c=>!q||[c.name,c.company,c.email,c.phone].join(' ').toLowerCase().includes(q)).sort((a,b)=>String(a.name).localeCompare(String(b.name)));
+    $('#rows').innerHTML = rows.length? rows.map(c=>{ const os=S.orders.filter(o=>o.customer_id===c.id && o.payment_status==='paid'); const ds=S.docs.filter(d=>d.customer_id===c.id); const owe=ds.filter(d=>d.kind==='invoice'&&['sent','partial'].includes(d.status)).reduce((s,d)=>s+balance(d),0); return `<tr data-id="${esc(c.id)}"><td>${esc(c.name)}</td><td>${esc(c.company||'')}</td><td>${esc(c.email)}</td><td>${esc(c.phone)}</td><td class="num">${os.length}</td><td class="num">${eur(ds.reduce((s,d)=>s+saleValue(d),0))}</td><td class="num" style="${owe?'color:var(--warn)':''}">${owe?eur(owe):'—'}</td></tr>`; }).join('') : '<tr><td colspan="7" class="empty">No customers yet.</td></tr>';
     document.querySelectorAll('#rows tr[data-id]').forEach(tr=>tr.onclick=()=>customerForm(S.customers.find(c=>c.id===tr.dataset.id)));
   };
   $('#q').oninput=draw; draw();
 }
 function customerForm(c){
   const os = S.orders.filter(o=>o.customer_id===c.id);
+  const ds = S.docs.filter(d=>d.customer_id===c.id).sort((a,b)=>(b.issue_date||'').localeCompare(a.issue_date||''));
   openDrawer(`
     <div class="dh"><h2 style="margin:0">${esc(c.name||'Customer')}</h2><button class="btn ghost sm" id="x">Close</button></div>
     <div class="db">
+      ${c.id?`<div class="tools"><button class="btn sm" id="ci">New invoice</button><button class="btn ghost sm" id="cq">New quote</button><button class="btn ghost sm" id="cr">New sales receipt</button></div>`:''}
       <div class="f"><label for="cn">Name</label><input id="cn" value="${esc(c.name)}"></div>
+      <div class="row2"><div class="f"><label for="cco">Company</label><input id="cco" value="${esc(c.company||'')}"></div><div class="f"><label for="cvn">VAT number</label><input id="cvn" value="${esc(c.vat_number||'')}"></div></div>
       <div class="row2"><div class="f"><label for="ce">Email</label><input id="ce" type="email" value="${esc(c.email)}"></div><div class="f"><label for="cp">Phone</label><input id="cp" value="${esc(c.phone)}"></div></div>
       <div class="f"><label for="ca">Address</label><input id="ca" value="${esc(c.address)}"></div>
       <div class="row2"><div class="f"><label for="cc">City</label><input id="cc" value="${esc(c.city)}"></div><div class="f"><label for="cz">Postcode</label><input id="cz" value="${esc(c.postcode)}"></div></div>
       <div class="f"><label for="cno">Notes</label><textarea id="cno">${esc(c.notes)}</textarea></div>
-      <h2>Orders</h2>${os.length?`<ul class="list">${os.map(o=>`<li><span>#${esc(o.number)} · ${fmtDate(o.created_at)}</span><span>${eur(o.total)}</span></li>`).join('')}</ul>`:'<p style="color:var(--muted)">No orders.</p>'}
+      <h2>Invoices, quotes and receipts</h2>${ds.length?`<ul class="list" style="margin-bottom:16px">${ds.map(d=>`<li><a href="#" data-doc="${esc(d.id)}">${esc(KIND[d.kind].one)} ${esc(d.number)} · ${fmtDay(d.issue_date)}</a><span>${stateBadge(d)} ${eur(d.total)}</span></li>`).join('')}</ul>`:'<p style="color:var(--muted);margin-bottom:16px">None yet.</p>'}
+      <h2>Shop orders</h2>${os.length?`<ul class="list">${os.map(o=>`<li><span>#${esc(o.number)} · ${fmtDate(o.created_at)}</span><span>${eur(o.total)}</span></li>`).join('')}</ul>`:'<p style="color:var(--muted)">No orders.</p>'}
     </div>
     <div class="df"><span></span><button class="btn" id="save">Save customer</button></div>`);
   $('#x').onclick=closeDrawer;
-  $('#save').onclick=async()=>{ await db.save('customers',{...c,name:$('#cn').value,email:$('#ce').value||null,phone:$('#cp').value,address:$('#ca').value,city:$('#cc').value,postcode:$('#cz').value,notes:$('#cno').value}); toast('Customer saved'); closeDrawer(); await refresh(); };
+  const newDoc = kind=>()=>docForm({kind,customer_name:c.name});
+  if($('#ci')){ $('#ci').onclick=newDoc('invoice'); $('#cq').onclick=newDoc('quote'); $('#cr').onclick=newDoc('receipt'); }
+  document.querySelectorAll('[data-doc]').forEach(a=>a.onclick=e=>{ e.preventDefault(); docView(S.docs.find(d=>d.id===a.dataset.doc)); });
+  $('#save').onclick=async()=>{ if(!$('#cn').value.trim()) return toast('Add a name'); await db.save('customers',{...c,name:$('#cn').value.trim(),company:$('#cco').value.trim()||null,vat_number:$('#cvn').value.trim()||null,email:$('#ce').value||null,phone:$('#cp').value,address:$('#ca').value,city:$('#cc').value,postcode:$('#cz').value,notes:$('#cno').value}); toast('Customer saved'); closeDrawer(); await refresh(); };
 }
 
 /* ---------- discounts ---------- */
@@ -626,6 +672,16 @@ function vSettings(){
         <div class="row2"><div class="f"><label for="ssf">Shipping price (€)</label><input id="ssf" type="number" step="0.01" value="${esc(s.shipping_flat)}"></div><div class="f"><label for="sfo">Free shipping over (€)</label><input id="sfo" type="number" step="0.01" value="${esc(s.free_shipping_over)}"></div></div>
         <label class="check"><input type="checkbox" id="spk" ${s.pickup_enabled?'checked':''}> Allow free pickup at the studio</label>
       </div>
+      <div class="card" style="grid-column:1/-1">
+        <h2>Invoices and quotes</h2>
+        <p style="color:var(--muted);margin-bottom:14px">What prints at the top and bottom of every invoice, quote and receipt.</p>
+        <div class="row3"><div class="f"><label for="bco">Company name</label><input id="bco" value="${esc(s.company_name||'')}"></div><div class="f"><label for="brg">Company ID</label><input id="brg" value="${esc(s.company_reg||'')}"></div><div class="f"><label for="bvn">VAT number</label><input id="bvn" value="${esc(s.vat_number||'')}" placeholder="Leave empty if not VAT registered"></div></div>
+        <div class="row2"><div class="f"><label for="bad">Address on invoices</label><input id="bad" value="${esc(s.bill_address||'')}"></div><div class="f"><label for="bem">Email on invoices</label><input id="bem" value="${esc(s.bill_email||'')}"></div></div>
+        <div class="row3"><div class="f"><label for="bbk">Bank</label><input id="bbk" value="${esc(s.bank_name||'')}"></div><div class="f"><label for="bib">IBAN</label><input id="bib" value="${esc(s.iban||'')}"></div><div class="f"><label for="bdi">Director (signs at the bottom)</label><input id="bdi" value="${esc(s.director||'')}"></div></div>
+        <div class="row2"><div class="f"><label for="bdd">Invoices are due after (days)</label><input id="bdd" type="number" min="0" value="${esc(s.due_days??0)}"></div><div class="f"><label for="bqd">Quotes are valid for (days)</label><input id="bqd" type="number" min="0" value="${esc(s.quote_days??14)}"></div></div>
+        <div class="row2"><div class="f"><label for="bin">Default invoice notes</label><textarea id="bin" style="min-height:70px">${esc(s.inv_notes||'')}</textarea></div><div class="f"><label for="bit">Default invoice terms</label><textarea id="bit" style="min-height:70px">${esc(s.inv_terms||'')}</textarea></div></div>
+        <div class="row2"><div class="f"><label for="bqn">Default quote notes</label><textarea id="bqn" style="min-height:70px">${esc(s.quote_notes||'')}</textarea></div><div class="f"><label for="bqt">Default quote terms</label><textarea id="bqt" style="min-height:70px">${esc(s.quote_terms||'')}</textarea></div></div>
+      </div>
       <div class="card">
         <h2>Payments</h2>
         <p style="color:var(--muted)">Card payments (Stripe) get connected when we build the customer side of the shop. Until then you can record payments by hand on each order.</p>
@@ -637,11 +693,468 @@ function vSettings(){
       </div>
     </div>
     <div style="margin-top:18px"><button class="btn" id="save">Save settings</button></div>`;
-  $('#save').onclick=async()=>{ try{ await db.save('settings',{...s,id:1,shop_name:$('#sn').value,email:$('#se').value,phone:$('#sp').value,address:$('#sa').value,vat_rate:Number($('#sv').value)||0,shipping_flat:Number($('#ssf').value)||0,free_shipping_over:Number($('#sfo').value)||0,pickup_enabled:$('#spk').checked}); toast('Settings saved'); await refresh(); location.hash='#settings'; }catch(e){ toast('Could not save: '+e.message); } };
+  $('#save').onclick=async()=>{ try{ await db.save('settings',{...s,id:1,shop_name:$('#sn').value,email:$('#se').value,phone:$('#sp').value,address:$('#sa').value,vat_rate:Number($('#sv').value)||0,shipping_flat:Number($('#ssf').value)||0,free_shipping_over:Number($('#sfo').value)||0,pickup_enabled:$('#spk').checked,company_name:$('#bco').value.trim(),company_reg:$('#brg').value.trim(),vat_number:$('#bvn').value.trim()||null,bill_address:$('#bad').value.trim(),bill_email:$('#bem').value.trim(),bank_name:$('#bbk').value.trim(),iban:$('#bib').value.trim(),director:$('#bdi').value.trim(),due_days:parseInt($('#bdd').value)||0,quote_days:parseInt($('#bqd').value)||0,inv_notes:$('#bin').value,inv_terms:$('#bit').value,quote_notes:$('#bqn').value,quote_terms:$('#bqt').value}); toast('Settings saved'); await refresh(); location.hash='#settings'; }catch(e){ toast('Could not save: '+e.message); } };
   const csv = (rows,cols)=>[cols.join(','),...rows.map(r=>cols.map(c=>'"'+String(Array.isArray(r[c])?r[c].join(' '):r[c]??'').replace(/"/g,'""')+'"').join(','))].join('\n');
   const copy = async t=>{ try{ await navigator.clipboard.writeText(t); toast('Copied'); }catch{ toast('Copy was blocked by the browser'); } };
   $('#exp').onclick=()=>copy(csv(S.products,['name','sku','brand','price','cost','stock','active']));
   $('#expo').onclick=()=>copy(csv(S.orders,['number','created_at','customer_name','customer_email','status','payment_status','total']));
+}
+
+/* ================= BILLING: invoices, quotes, receipts, credit notes, payments, expenses, price list ================= */
+const KIND = {
+  invoice:{one:'Invoice', many:'Invoices', view:'invoices', title:'INVOICE', prefix:'', pad:0},
+  quote:{one:'Quote', many:'Quotes', view:'quotes', title:'QUOTE', prefix:'QT-', pad:6},
+  receipt:{one:'Sales receipt', many:'Sales receipts', view:'receipts', title:'SALES RECEIPT', prefix:'SR-', pad:5},
+  credit:{one:'Credit note', many:'Credit notes', view:'credits', title:'CREDIT NOTE', prefix:'CN-', pad:5}
+};
+const PAY_MODES = ['Cash','Credit card','Bank transfer','Cheque','Other'];
+const EXP_CATS = ['Products for resale','Materials and supplies','Rent','Utilities','Advertising and marketing','Office supplies','Equipment','Fuel and travel','Insurance','Salaries','Software','Bank fees','Other'];
+const todayISO = () => { const d=new Date(); d.setMinutes(d.getMinutes()-d.getTimezoneOffset()); return d.toISOString().slice(0,10); };
+const addDays = (iso,n) => { const d=new Date(iso+'T12:00:00'); d.setDate(d.getDate()+Number(n||0)); return d.toISOString().slice(0,10); };
+const fmtDay = iso => iso ? new Date(iso+'T12:00:00').toLocaleDateString('en-GB',{day:'2-digit',month:'short',year:'numeric'}) : '';
+const r2 = n => Math.round((Number(n)||0)*100)/100;
+
+function docTotals(lines, vatMode, vatRate, discount){
+  const sub = r2(lines.reduce((s,l)=>s+(Number(l.qty)||0)*(Number(l.rate)||0),0));
+  const base = r2(sub - (Number(discount)||0));
+  const r = (Number(vatRate)||0)/100;
+  let vat=0,total=base;
+  if(vatMode==='add'){ vat=r2(base*r); total=r2(base+vat); }
+  else if(vatMode==='included'){ vat=r2(base-base/(1+r)); }
+  return {sub, base, vat, total};
+}
+function nextNumber(kind){
+  const k=KIND[kind]; const nums=S.docs.filter(d=>d.kind===kind).map(d=>parseInt(String(d.number).replace(/\D/g,''))||0);
+  const n=(nums.length?Math.max(...nums):0)+1;
+  return k.prefix + (k.pad?String(n).padStart(k.pad,'0'):String(n));
+}
+const balance = d => r2(Number(d.total)-Number(d.paid_total||0));
+function docState(d){
+  if(d.kind==='invoice' && ['sent','partial'].includes(d.status) && d.due_date && d.due_date < todayISO()) return 'overdue';
+  if(d.kind==='quote' && d.status==='sent' && d.due_date && d.due_date < todayISO()) return 'expired';
+  return d.status;
+}
+const STATE_LABEL = {draft:'Draft',sent:'Sent',partial:'Partly paid',paid:'Paid',void:'Void',overdue:'Overdue',accepted:'Accepted',declined:'Declined',expired:'Expired',invoiced:'Invoiced'};
+const STATE_CLASS = {draft:'b-off',sent:'b-new',partial:'b-low',paid:'b-paid',void:'b-off',overdue:'b-out',accepted:'b-paid',declined:'b-out',expired:'b-off',invoiced:'b-packed'};
+const stateBadge = d => { const s=docState(d); const lbl = d.kind==='invoice'&&s==='sent'?'Unpaid':d.kind==='credit'&&s==='sent'?'Open':STATE_LABEL[s]||s; return `<span class="badge ${STATE_CLASS[s]||''}">${lbl}</span>`; };
+// money that counts as studio sales: invoices that are not draft/void, plus receipts, minus credit notes
+const countsAsSale = d => (d.kind==='invoice' && !['draft','void'].includes(d.status)) || (d.kind==='receipt' && d.status!=='void');
+const saleValue = d => countsAsSale(d) ? Number(d.total) : (d.kind==='credit' && !['draft','void'].includes(d.status) ? -Number(d.total) : 0);
+
+/* ---------- printable document ---------- */
+function docHTML(d){
+  const s=S.settings, k=KIND[d.kind];
+  const c=S.customers.find(x=>x.id===d.customer_id)||{};
+  const logo=new URL('../logo.png',location.href).href;
+  const t=docTotals(d.lines||[],d.vat_mode,d.vat_rate,d.discount);
+  const nl = v => esc(v||'').replace(/\n/g,'<br>');
+  const addr = [c.company&&c.company!==d.customer_name?c.company:'',c.address,[c.postcode,c.city].filter(Boolean).join(' '),c.vat_number?'VAT '+c.vat_number:'',c.phone,c.email].filter(Boolean);
+  const showPaid = d.kind==='invoice' && Number(d.paid_total)>0;
+  const stamp = d.kind==='invoice' && d.status==='paid' ? 'PAID' : d.kind==='receipt' ? 'PAID' : d.status==='void' ? 'VOID' : '';
+  return `<!DOCTYPE html><html><head><meta charset="utf-8"><title>${esc(k.one)} ${esc(d.number)} · ${esc(d.customer_name||'')}</title>
+<link href="https://fonts.googleapis.com/css2?family=Tektur:wdth,wght@75..100,400..900&display=swap" rel="stylesheet">
+<style>
+@page{size:A4;margin:0}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:Tektur,system-ui,sans-serif;color:#15171a;background:#fff;font-size:12.5px;line-height:1.5;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.page{width:210mm;min-height:297mm;padding:0 16mm 18mm;position:relative;margin:0 auto;overflow:hidden}
+.bar{height:6mm;margin:0 -16mm 12mm;background:linear-gradient(115deg,#9a4fc0,#6f7fdc 35%,#4fb0e6 68%,#3fe0f0)}
+.head{display:flex;justify-content:space-between;gap:20px;align-items:flex-start}
+.co{display:flex;gap:14px}.co img{width:58px;height:58px;object-fit:contain}
+.co b{font-size:15px;font-weight:800;display:block;letter-spacing:.02em}
+.co div{color:#4c5258;font-size:11.5px}
+.ttl{text-align:right}.ttl h1{font-size:30px;font-weight:900;letter-spacing:.06em;background:linear-gradient(115deg,#9a4fc0,#4fb0e6);-webkit-background-clip:text;background-clip:text;color:transparent}
+.ttl p{font-size:13px;font-weight:700}
+.meta{display:flex;justify-content:space-between;gap:20px;margin:11mm 0 7mm}
+.meta h3{font-size:10.5px;color:#7a8187;font-weight:500;letter-spacing:.08em;margin-bottom:3px}
+.meta .to b{font-size:14px;font-weight:800}
+.dates{display:grid;grid-template-columns:auto auto;gap:3px 18px;text-align:right;align-self:flex-start}
+.dates span:nth-child(odd){color:#7a8187}
+.subj{margin-bottom:6mm}.subj b{font-weight:700}
+table{width:100%;border-collapse:collapse}
+th{background:#15171a;color:#fff;font-weight:600;font-size:11px;letter-spacing:.05em;padding:8px 10px;text-align:left}
+th.n,td.n{text-align:right;white-space:nowrap}
+td{padding:9px 10px;border-bottom:1px solid #e3e6e8;vertical-align:top}
+td small{display:block;color:#6a7177;font-size:11px;margin-top:2px}
+.tot{margin-left:auto;width:78mm;margin-top:5mm;display:grid;grid-template-columns:1fr auto;gap:5px 16px;font-variant-numeric:tabular-nums}
+.tot .big{font-size:16px;font-weight:900;border-top:2px solid #15171a;padding-top:6px;margin-top:3px}
+.tot .due{background:#eef7fb;padding:6px 8px;font-weight:800;margin:4px -8px 0}
+.foot{margin-top:11mm;display:grid;grid-template-columns:1fr 1fr;gap:10mm;font-size:11.5px}
+.foot h3{font-size:10.5px;color:#7a8187;font-weight:500;letter-spacing:.08em;margin-bottom:4px}
+.sign{margin-top:12mm;text-align:right;font-size:11.5px;color:#4c5258}
+.stamp{position:absolute;top:58mm;right:22mm;transform:rotate(-12deg);border:3px solid #2fae74;color:#2fae74;font-weight:900;font-size:26px;letter-spacing:.12em;padding:4px 16px;border-radius:6px;opacity:.85}
+.stamp.void{border-color:#d4404e;color:#d4404e}
+.bottom{position:absolute;left:16mm;right:16mm;bottom:9mm;display:flex;justify-content:space-between;font-size:10px;color:#9aa1a6}
+@media screen{body{background:#e9ecee}.page{box-shadow:0 2px 20px rgba(0,0,0,.12);margin:16px auto}}
+</style></head><body><div class="page">
+<div class="bar"></div>
+${stamp?`<div class="stamp ${stamp==='VOID'?'void':''}">${stamp}</div>`:''}
+<div class="head">
+  <div class="co"><img src="${logo}" alt=""><div><b>${esc(s.company_name||'FOURTYSIX AUTOMOTIVES LTD')}</b>
+    ${s.company_reg?`Company ID: ${esc(s.company_reg)}<br>`:''}${s.vat_number?`VAT No: ${esc(s.vat_number)}<br>`:''}${nl(s.bill_address||s.address)}<br>${esc(s.phone||'')}${s.bill_email?' · '+esc(s.bill_email):''}</div></div>
+  <div class="ttl"><h1>${k.title}</h1><p># ${esc(d.number)}</p></div>
+</div>
+<div class="meta">
+  <div class="to"><h3>${d.kind==='quote'?'PREPARED FOR':'BILL TO'}</h3><b>${esc(d.customer_name||'')}</b><div>${addr.map(esc).join('<br>')}</div></div>
+  <div class="dates"><span>${k.one} date</span><span>${fmtDay(d.issue_date)}</span>
+    ${d.due_date&&d.kind!=='receipt'?`<span>${d.kind==='quote'?'Valid until':'Due date'}</span><span>${fmtDay(d.due_date)}</span>`:''}
+    ${d.reference?`<span>Reference</span><span>${esc(d.reference)}</span>`:''}
+    ${d.kind==='receipt'&&d.payment_mode?`<span>Paid by</span><span>${esc(d.payment_mode)}</span>`:''}</div>
+</div>
+${d.subject?`<p class="subj"><b>Subject:</b> ${esc(d.subject)}</p>`:''}
+<table><thead><tr><th style="width:28px">#</th><th>Item and description</th><th class="n">Qty</th><th class="n">Rate</th><th class="n">Amount</th></tr></thead><tbody>
+${(d.lines||[]).map((l,i)=>`<tr><td>${i+1}</td><td>${esc(l.name)}${l.description?`<small>${nl(l.description)}</small>`:''}</td><td class="n">${Number(l.qty)}</td><td class="n">${eur(l.rate)}</td><td class="n">${eur((Number(l.qty)||0)*(Number(l.rate)||0))}</td></tr>`).join('')}
+</tbody></table>
+<div class="tot">
+  <span>Sub total</span><span>${eur(t.sub)}</span>
+  ${Number(d.discount)?`<span>Discount</span><span>−${eur(d.discount)}</span>`:''}
+  ${d.vat_mode==='add'?`<span>VAT ${Number(d.vat_rate)}%</span><span>${eur(t.vat)}</span>`:''}
+  <span class="big">Total</span><span class="big">${eur(t.total)}</span>
+  ${d.vat_mode==='included'?`<span style="color:#7a8187">Includes VAT ${Number(d.vat_rate)}%</span><span style="color:#7a8187">${eur(t.vat)}</span>`:''}
+  ${showPaid?`<span>Payments made</span><span>−${eur(d.paid_total)}</span><span class="due">Balance due</span><span class="due">${eur(balance(d))}</span>`:''}
+</div>
+<div class="foot">
+  <div>${d.notes||s.iban?`<h3>NOTES</h3>${nl(d.notes)}`:''}${s.iban&&d.kind!=='receipt'?`<p style="margin-top:6px">${esc(s.bank_name||'Bank')} IBAN: <b>${esc(s.iban)}</b><br>${esc(s.director||'')} / ${esc(s.company_name||'')}</p>`:''}</div>
+  <div>${d.terms?`<h3>TERMS AND CONDITIONS</h3>${nl(d.terms)}`:''}</div>
+</div>
+${s.director?`<p class="sign">Director: ${esc(s.director)}</p>`:''}
+<div class="bottom"><span>${esc(s.shop_name||'SKY46 Detail Center')} · sky46detailcenter.com</span><span>${esc(k.one)} ${esc(d.number)}</span></div>
+</div></body></html>`;
+}
+function printDoc(d){
+  const w = window.open('', '_blank');
+  if(!w) return toast('Your browser blocked the print window. Allow pop-ups for this page.');
+  w.document.write(docHTML(d).replace('</body>','<script>document.fonts.ready.then(()=>setTimeout(()=>print(),300))<\/script></body>')); w.document.close();
+}
+
+/* ---------- billing overview cards (shared by list views) ---------- */
+function moneySummary(kind){
+  const docs=S.docs.filter(d=>d.kind===kind);
+  const t=todayISO(), y=t.slice(0,4), m=t.slice(0,7);
+  if(kind==='invoice'){
+    const open=docs.filter(d=>['sent','partial'].includes(d.status));
+    const over=open.filter(d=>docState(d)==='overdue');
+    const sales=S.docs.filter(d=>d.issue_date&&d.issue_date.startsWith(y)).reduce((s,d)=>s+saleValue(d),0);
+    const month=S.docs.filter(d=>d.issue_date&&d.issue_date.startsWith(m)).reduce((s,d)=>s+saleValue(d),0);
+    return `<div class="cards">
+      <div class="card"><div class="k">Waiting to be paid</div><div class="v">${eur(open.reduce((s,d)=>s+balance(d),0))}</div><div class="sub">${open.length} unpaid invoice${open.length===1?'':'s'}</div></div>
+      <div class="card"><div class="k">Overdue</div><div class="v" style="color:${over.length?'var(--bad)':'inherit'}">${eur(over.reduce((s,d)=>s+balance(d),0))}</div><div class="sub">${over.length} invoice${over.length===1?'':'s'}</div></div>
+      <div class="card"><div class="k">Studio sales this month</div><div class="v">${eur(month)}</div><div class="sub">invoices and receipts</div></div>
+      <div class="card"><div class="k">Studio sales ${y}</div><div class="v">${eur(sales)}</div></div></div>`;
+  }
+  if(kind==='quote'){
+    const open=docs.filter(d=>d.status==='sent'&&docState(d)==='sent'), acc=docs.filter(d=>d.status==='accepted');
+    const done=docs.filter(d=>['accepted','invoiced','declined','expired'].includes(docState(d)));
+    const won=docs.filter(d=>['accepted','invoiced'].includes(d.status));
+    return `<div class="cards c3">
+      <div class="card"><div class="k">Waiting for an answer</div><div class="v">${eur(open.reduce((s,d)=>s+Number(d.total),0))}</div><div class="sub">${open.length} quote${open.length===1?'':'s'}</div></div>
+      <div class="card"><div class="k">Accepted, not invoiced yet</div><div class="v">${eur(acc.reduce((s,d)=>s+Number(d.total),0))}</div><div class="sub">${acc.length} quote${acc.length===1?'':'s'}</div></div>
+      <div class="card"><div class="k">Win rate</div><div class="v">${done.length?Math.round(won.length/done.length*100)+'%':'—'}</div><div class="sub">${won.length} of ${done.length} decided</div></div></div>`;
+  }
+  if(kind==='receipt'){
+    const mo=docs.filter(d=>d.issue_date.startsWith(m)&&d.status!=='void');
+    const by={}; docs.filter(d=>d.status!=='void').forEach(d=>by[d.payment_mode||'Other']=(by[d.payment_mode||'Other']||0)+Number(d.total));
+    return `<div class="cards c3"><div class="card"><div class="k">This month</div><div class="v">${eur(mo.reduce((s,d)=>s+Number(d.total),0))}</div><div class="sub">${mo.length} receipt${mo.length===1?'':'s'}</div></div>
+      <div class="card" style="grid-column:span 2"><div class="k">All time, by payment type</div><div class="sub" style="font-size:15px;color:var(--text);margin-top:8px">${Object.entries(by).map(([k,v])=>`${esc(k)} <strong>${eur(v)}</strong>`).join(' &nbsp; ')||'—'}</div></div></div>`;
+  }
+  return '';
+}
+
+/* ---------- list view per kind ---------- */
+function vDocs(kind){
+  const k=KIND[kind];
+  const states = kind==='invoice'?['draft','sent','partial','overdue','paid','void']:kind==='quote'?['draft','sent','accepted','invoiced','declined','expired']:kind==='credit'?['draft','sent','void']:['paid','void'];
+  $('#view').innerHTML = `
+    <div class="top"><h1>${k.many}</h1><button class="btn" id="newdoc">New ${k.one.toLowerCase()}</button></div>
+    ${moneySummary(kind)}
+    <div class="tools"><input id="q" placeholder="Search number, customer or subject" aria-label="Search"><select id="st" aria-label="Status"><option value="">All</option>${states.map(s=>`<option value="${s}">${kind==='invoice'&&s==='sent'?'Unpaid':STATE_LABEL[s]}</option>`).join('')}</select></div>
+    <div class="tbl"><table><thead><tr><th>Date</th><th>Number</th><th>Customer</th><th>Status</th><th>${kind==='quote'?'Valid until':kind==='receipt'?'Paid by':'Due'}</th><th class="num">Total</th>${kind==='invoice'?'<th class="num">Balance</th>':''}</tr></thead><tbody id="rows"></tbody></table></div>`;
+  const draw=()=>{
+    const q=$('#q').value.toLowerCase(), st=$('#st').value;
+    const rows=S.docs.filter(d=>d.kind===kind && (!st||docState(d)===st) && (!q||[d.number,d.customer_name,d.subject,d.reference].join(' ').toLowerCase().includes(q)))
+      .sort((a,b)=>(b.issue_date||'').localeCompare(a.issue_date||'') || (parseInt(String(b.number).replace(/\D/g,''))||0)-(parseInt(String(a.number).replace(/\D/g,''))||0));
+    $('#rows').innerHTML = rows.length ? rows.map(d=>`<tr data-id="${esc(d.id)}"><td>${fmtDay(d.issue_date)}</td><td><strong>${esc(d.number)}</strong></td><td>${esc(d.customer_name)}</td><td>${stateBadge(d)}</td><td>${kind==='receipt'?esc(d.payment_mode||''):fmtDay(d.due_date)}</td><td class="num">${eur(d.total)}</td>${kind==='invoice'?`<td class="num">${eur(['void','draft'].includes(d.status)?0:balance(d))}</td>`:''}</tr>`).join('')
+      : `<tr><td colspan="7" class="empty">No ${k.many.toLowerCase()} here yet. Make one with “New ${k.one.toLowerCase()}”.</td></tr>`;
+    document.querySelectorAll('#rows tr[data-id]').forEach(tr=>tr.onclick=()=>docView(S.docs.find(d=>d.id===tr.dataset.id)));
+  };
+  $('#q').oninput=draw; $('#st').onchange=draw; draw();
+  $('#newdoc').onclick=()=>docForm({kind});
+}
+
+/* ---------- one document: preview + actions ---------- */
+function docView(d){
+  const k=KIND[d.kind]; const pays=S.payments.filter(p=>p.doc_id===d.id);
+  const acts=[];
+  if(d.status!=='void'){
+    acts.push(['edit','Edit']);
+    if(d.kind==='invoice' && ['sent','partial','draft'].includes(d.status)) acts.push(['pay','Record payment']);
+    if(d.status==='draft' && d.kind!=='receipt') acts.push(['sent','Mark as sent']);
+    if(d.kind==='quote' && ['sent','draft'].includes(d.status)) { acts.push(['accepted','Mark accepted']); acts.push(['declined','Mark declined']); }
+    if(d.kind==='quote' && ['sent','accepted','draft'].includes(d.status)) acts.push(['convert','Turn into invoice']);
+  }
+  acts.push(['dup','Duplicate']);
+  if(d.customer_id){ const c=S.customers.find(x=>x.id===d.customer_id); if(c&&c.email) acts.push(['mail','Email']); }
+  if(d.status!=='void' && d.kind!=='quote') acts.push(['void','Void']);
+  openDrawer(`
+    <div class="dh"><div><h2 style="margin:0">${esc(k.one)} ${esc(d.number)}</h2><div style="margin-top:4px">${stateBadge(d)} ${d.source==='zoho'?'<span class="badge b-off">From Zoho</span>':''}</div></div><button class="btn ghost sm" id="x">Close</button></div>
+    <div class="db">
+      <div class="tools" style="margin-bottom:16px"><button class="btn" id="a-print">Print or save PDF</button>${acts.map(([a,l])=>`<button class="btn ghost sm" data-a="${a}">${l}</button>`).join('')}</div>
+      ${d.kind==='invoice'&&!['draft','void'].includes(d.status)?`<div class="sum" style="margin:0 0 16px"><span>Total</span><span>${eur(d.total)}</span><span>Paid</span><span>${eur(d.paid_total)}</span><span class="t">Balance</span><span class="t">${eur(balance(d))}</span></div>`:''}
+      <div style="background:#e9ecee;border-radius:10px;overflow:hidden;height:560px"><iframe title="Preview" id="pv" style="border:0;width:210mm;height:297mm;transform-origin:0 0;background:#fff"></iframe></div>
+      ${pays.length?`<h2 style="margin-top:18px">Payments</h2><ul class="list">${pays.map(p=>`<li><span>${fmtDay(p.paid_on)} · ${esc(p.mode||'')}${p.reference?' · '+esc(p.reference):''}</span><span>${eur(p.amount)} <button class="btn danger sm" data-dp="${esc(p.id)}">Remove</button></span></li>`).join('')}</ul>`:''}
+      ${d.from_doc?`<p class="fine">Made from ${esc((S.docs.find(x=>x.id===d.from_doc)||{}).number||'a quote')}.</p>`:''}
+      ${d.source==='zoho'?'<p class="fine">Copied from Zoho Invoice. Zoho only showed the total for this one, so the line details stay in Zoho.</p>':''}
+    </div>
+    <div class="df"><button class="btn danger" id="del">Delete</button><span></span></div>`);
+  const pv=$('#pv'); pv.srcdoc=docHTML(d);
+  const fit=()=>{ const w=pv.parentElement.clientWidth; const sc=w/ (210*96/25.4); pv.style.transform=`scale(${sc})`; pv.parentElement.style.height=(297*96/25.4*sc)+'px'; };
+  fit(); setTimeout(fit,50);
+  $('#x').onclick=closeDrawer;
+  $('#a-print').onclick=()=>printDoc(d);
+  const set = async (patch,msg)=>{ try{ await db.save('docs',{...d,...patch}); toast(msg); closeDrawer(); await refresh(); }catch(e){ toast('Could not save: '+e.message); } };
+  document.querySelectorAll('[data-a]').forEach(b=>b.onclick=async()=>{
+    const a=b.dataset.a;
+    if(a==='edit') return docForm(d);
+    if(a==='pay') return paymentForm(d);
+    if(a==='sent') return set({status:'sent'},'Marked as sent');
+    if(a==='accepted') return set({status:'accepted'},'Quote accepted');
+    if(a==='declined') return set({status:'declined'},'Quote declined');
+    if(a==='void'){ if(!b.dataset.sure){ b.dataset.sure=1; b.textContent='Click again to void'; return; } return set({status:'void'},'Voided'); }
+    if(a==='dup'){ const {id,number,created_at,source,from_doc,paid_total,...rest}=d; return docForm({...rest,kind:d.kind,status:'draft',issue_date:todayISO(),due_date:null}); }
+    if(a==='convert'){ const {id,number,created_at,source,from_doc,paid_total,status,due_date,issue_date,kind,notes,terms,...rest}=d;
+      return docForm({...rest,kind:'invoice',from_doc:d.id,notes:S.settings.inv_notes||'',terms:S.settings.inv_terms||''}); }
+    if(a==='mail'){ const c=S.customers.find(x=>x.id===d.customer_id);
+      const body=`Dear ${d.customer_name},\n\nPlease find attached ${k.one.toLowerCase()} ${d.number} for ${eur(d.total)}.${d.kind==='invoice'&&S.settings.iban?`\n\nYou can pay by bank transfer to ${S.settings.bank_name||''} IBAN ${S.settings.iban}.`:''}\n\nKind regards,\n${S.settings.director||''}\n${S.settings.company_name||''}\n${S.settings.phone||''}`;
+      location.href=`mailto:${encodeURIComponent(c.email)}?subject=${encodeURIComponent(k.one+' '+d.number+' from '+(S.settings.shop_name||'SKY46'))}&body=${encodeURIComponent(body)}`;
+      toast('Use “Print or save PDF” to attach the PDF'); if(d.status==='draft') set({status:'sent'},'Marked as sent'); }
+  });
+  document.querySelectorAll('[data-dp]').forEach(b=>b.onclick=async()=>{ if(!b.dataset.sure){ b.dataset.sure=1; b.textContent='Sure?'; return; }
+    const p=S.payments.find(x=>x.id===b.dataset.dp); await db.remove('payments',p.id);
+    const paid=r2(Number(d.paid_total)-Number(p.amount)); await db.save('docs',{...d,paid_total:paid,status:paid<=0?'sent':paid>=Number(d.total)?'paid':'partial'}); toast('Payment removed'); closeDrawer(); await refresh(); });
+  $('#del').onclick=async()=>{ if(!$('#del').dataset.sure){ $('#del').dataset.sure=1; $('#del').textContent='Click again to delete for good'; return; } await db.remove('docs',d.id); toast('Deleted'); closeDrawer(); await refresh(); };
+}
+
+/* ---------- create / edit ---------- */
+function docForm(d){
+  const kind=d.kind, k=KIND[kind], s=S.settings, isNew=!d.id;
+  const def = {invoice:{notes:s.inv_notes,terms:s.inv_terms,due:s.due_days??0},quote:{notes:s.quote_notes,terms:s.quote_terms,due:s.quote_days??14},receipt:{notes:'',terms:'',due:null},credit:{notes:'',terms:'',due:null}}[kind];
+  const issue=d.issue_date||todayISO();
+  d = {number:nextNumber(kind),issue_date:issue,due_date:def.due==null?null:addDays(issue,def.due),customer_name:'',lines:[{name:'',description:'',qty:1,rate:0}],vat_mode:'add',vat_rate:Number(s.vat_rate)||19,discount:0,notes:def.notes||'',terms:def.terms||'',subject:'',reference:'',payment_mode:'Cash',status:kind==='receipt'?'paid':'draft',...d};
+  let lines = (d.lines&&d.lines.length?d.lines:[{name:'',description:'',qty:1,rate:0}]).map(l=>({...l}));
+  const itemOpts = S.bitems.filter(i=>i.active).map(i=>`<option value="${esc(i.name)}">${eur(i.rate)}</option>`).join('')
+    + S.products.filter(p=>p.active).map(p=>`<option value="${esc(p.name)}">${eur(p.price)} shop</option>`).join('');
+  const inp='background:var(--black);border:1px solid var(--line);border-radius:8px;padding:8px;width:100%';
+  openDrawer(`
+    <div class="dh"><h2 style="margin:0">${isNew?'New '+k.one.toLowerCase():'Edit '+k.one.toLowerCase()+' '+esc(d.number)}</h2><button class="btn ghost sm" id="x">Close</button></div>
+    <div class="db">
+      <div class="f"><label for="dcu">Customer</label><input id="dcu" list="dcl" value="${esc(d.customer_name)}" placeholder="Start typing a name"><datalist id="dcl">${S.customers.map(c=>`<option value="${esc(c.name)}">${esc(c.company||'')}</option>`).join('')}</datalist></div>
+      <div class="row3"><div class="f"><label for="dno">${k.one} number</label><input id="dno" value="${esc(d.number)}"></div>
+        <div class="f"><label for="did">Date</label><input id="did" type="date" value="${esc(d.issue_date)}"></div>
+        ${kind==='receipt'?`<div class="f"><label for="dpm">Paid by</label><select id="dpm">${PAY_MODES.map(m=>`<option ${m===d.payment_mode?'selected':''}>${m}</option>`).join('')}</select></div>`
+          :`<div class="f"><label for="ddd">${kind==='quote'?'Valid until':'Due date'}</label><input id="ddd" type="date" value="${esc(d.due_date||'')}"></div>`}</div>
+      <div class="row2"><div class="f"><label for="dsu">Subject (optional)</label><input id="dsu" value="${esc(d.subject)}" placeholder="e.g. Ceramic coating, Porsche 911"></div><div class="f"><label for="dre">Reference / car plate (optional)</label><input id="dre" value="${esc(d.reference)}"></div></div>
+      <h2 style="margin-top:6px">Items</h2>
+      <datalist id="dil">${itemOpts}</datalist>
+      <div id="dlines"></div>
+      <button class="btn ghost sm" id="addl" style="margin-bottom:16px">Add a line</button>
+      <div class="row3"><div class="f"><label for="dvm">VAT</label><select id="dvm"><option value="add" ${d.vat_mode==='add'?'selected':''}>Add VAT on top</option><option value="included" ${d.vat_mode==='included'?'selected':''}>Prices include VAT</option><option value="none" ${d.vat_mode==='none'?'selected':''}>No VAT</option></select></div>
+        <div class="f"><label for="dvr">VAT rate (%)</label><input id="dvr" type="number" step="0.01" value="${esc(d.vat_rate)}"></div>
+        <div class="f"><label for="ddi">Discount (€)</label><input id="ddi" type="number" step="0.01" min="0" value="${esc(d.discount||0)}"></div></div>
+      <div class="sum" id="dsum" style="margin:0 0 16px"></div>
+      <div class="f"><label for="dnt">Notes (shown on the ${k.one.toLowerCase()})</label><textarea id="dnt" style="min-height:70px">${esc(d.notes)}</textarea></div>
+      ${kind==='receipt'?'':`<div class="f"><label for="dte">Terms and conditions</label><textarea id="dte" style="min-height:70px">${esc(d.terms)}</textarea></div>`}
+    </div>
+    <div class="df">${kind==='receipt'?'<span></span>':'<button class="btn ghost" id="sdraft">Save as draft</button>'}<button class="btn" id="ssave">${kind==='receipt'?'Save receipt':kind==='quote'?'Save quote':'Save '+k.one.toLowerCase()}</button></div>`);
+  const drawLines=()=>{
+    $('#dlines').innerHTML = lines.map((l,i)=>`<div style="border:1px solid var(--line);border-radius:10px;padding:10px;margin-bottom:8px">
+      <div style="display:grid;grid-template-columns:1fr auto;gap:8px;margin-bottom:6px"><input list="dil" data-k="name" data-i="${i}" value="${esc(l.name)}" placeholder="Service or product" aria-label="Item ${i+1}" style="${inp}"><button class="btn ghost sm" data-rm="${i}" aria-label="Remove line ${i+1}">✕</button></div>
+      <input data-k="description" data-i="${i}" value="${esc(l.description||'')}" placeholder="Description (optional)" aria-label="Description ${i+1}" style="${inp};margin-bottom:6px">
+      <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;align-items:center"><label style="font-size:12px;color:var(--muted)">Qty<input data-k="qty" data-i="${i}" type="number" step="0.01" value="${esc(l.qty)}" style="${inp}"></label><label style="font-size:12px;color:var(--muted)">Rate €<input data-k="rate" data-i="${i}" type="number" step="0.01" value="${esc(l.rate)}" style="${inp}"></label><strong style="text-align:right" id="lt${i}">${eur((Number(l.qty)||0)*(Number(l.rate)||0))}</strong></div></div>`).join('');
+    document.querySelectorAll('#dlines input').forEach(el=>el.oninput=()=>{ const l=lines[el.dataset.i]; l[el.dataset.k]=el.dataset.k==='qty'||el.dataset.k==='rate'?el.value:el.value;
+      if(el.dataset.k==='name'){ const it=S.bitems.find(x=>x.name===el.value); const p=!it&&S.products.find(x=>x.name===el.value);
+        if(it||p){ l.rate = it?Number(it.rate):r2(Number(p.price)/(1+(Number($('#dvr').value)||0)/100)); if(it&&it.description) l.description=it.description; l.item_id=it?it.id:null; l.product_id=p?p.id:null; drawLines(); const n=document.querySelector(`#dlines [data-k=description][data-i="${el.dataset.i}"]`); if(n) n.focus(); return; } }
+      const t=$('#lt'+el.dataset.i); if(t) t.textContent=eur((Number(l.qty)||0)*(Number(l.rate)||0)); sum(); });
+    document.querySelectorAll('[data-rm]').forEach(b=>b.onclick=()=>{ lines.splice(b.dataset.rm,1); if(!lines.length) lines.push({name:'',description:'',qty:1,rate:0}); drawLines(); });
+    sum();
+  };
+  const sum=()=>{ const t=docTotals(lines,$('#dvm').value,$('#dvr').value,$('#ddi').value); const vm=$('#dvm').value;
+    $('#dsum').innerHTML=`<span>Sub total</span><span>${eur(t.sub)}</span>${Number($('#ddi').value)?`<span>Discount</span><span>−${eur($('#ddi').value)}</span>`:''}${vm==='add'?`<span>VAT</span><span>${eur(t.vat)}</span>`:''}<span class="t">Total</span><span class="t">${eur(t.total)}</span>${vm==='included'?`<span style="color:var(--muted)">Includes VAT</span><span style="color:var(--muted)">${eur(t.vat)}</span>`:''}`; };
+  $('#dvm').onchange=sum; $('#dvr').oninput=sum; $('#ddi').oninput=sum;
+  $('#addl').onclick=()=>{ lines.push({name:'',description:'',qty:1,rate:0}); drawLines(); const all=document.querySelectorAll('#dlines [data-k=name]'); all[all.length-1].focus(); };
+  if($('#did')&&$('#ddd')) $('#did').onchange=()=>{ if(isNew&&def.due!=null) $('#ddd').value=addDays($('#did').value,def.due); };
+  $('#x').onclick=closeDrawer;
+  const save=async(asDraft)=>{
+    const name=$('#dcu').value.trim(); if(!name) return toast('Add the customer');
+    const clean=lines.filter(l=>String(l.name).trim()).map(l=>({name:String(l.name).trim(),description:String(l.description||'').trim(),qty:Number(l.qty)||0,rate:r2(l.rate),...(l.item_id?{item_id:l.item_id}:{}),...(l.product_id?{product_id:l.product_id}:{})}));
+    if(!clean.length) return toast('Add at least one item');
+    const number=$('#dno').value.trim(); if(!number) return toast('Add a number');
+    if(S.docs.some(x=>x.kind===kind&&x.number===number&&x.id!==d.id)) return toast(k.one+' '+number+' already exists');
+    const vm=$('#dvm').value, vr=Number($('#dvr').value)||0, disc=Number($('#ddi').value)||0; const t=docTotals(clean,vm,vr,disc);
+    let status=d.status;
+    if(kind==='receipt') status='paid';
+    else if(asDraft) status='draft';
+    else if(status==='draft') status='sent';
+    if(kind==='invoice' && status!=='draft' && status!=='void'){ const paid=Number(d.paid_total||0); status = paid>=t.total&&t.total>0?'paid':paid>0?'partial':'sent'; }
+    const btn=$('#ssave'); btn.disabled=true;
+    try{
+      let cust=S.customers.find(c=>c.name.trim().toLowerCase()===name.toLowerCase());
+      if(!cust) cust=await db.save('customers',{name,email:null,country:'Cyprus'});
+      const row={...(d.id?{id:d.id}:{}),kind,number,issue_date:$('#did').value||todayISO(),due_date:kind==='receipt'?null:($('#ddd').value||null),customer_id:cust.id,customer_name:name,status,subject:$('#dsu').value.trim()||null,reference:$('#dre').value.trim()||null,lines:clean,vat_mode:vm,vat_rate:vr,discount:disc,subtotal:t.sub,vat_total:t.vat,total:t.total,paid_total:kind==='receipt'?t.total:Number(d.paid_total||0),payment_mode:kind==='receipt'?$('#dpm').value:(d.payment_mode||null),notes:$('#dnt').value,terms:$('#dte')?$('#dte').value:null,from_doc:d.from_doc||null,source:d.source||null};
+      const saved=await db.save('docs',row);
+      if(d.from_doc && isNew){ const q=S.docs.find(x=>x.id===d.from_doc); if(q) await db.save('docs',{...q,status:'invoiced'}); }
+      toast(k.one+' '+number+' saved'); closeDrawer(); await refresh(); location.hash='#'+k.view; setTimeout(()=>docView(S.docs.find(x=>x.id===saved.id)||saved),60);
+    }catch(e){ btn.disabled=false; toast('Could not save: '+e.message); }
+  };
+  $('#ssave').onclick=()=>save(false); if($('#sdraft')) $('#sdraft').onclick=()=>save(true);
+  drawLines();
+}
+
+/* ---------- payments ---------- */
+function paymentForm(d){
+  openDrawer(`
+    <div class="dh"><h2 style="margin:0">Payment for invoice ${esc(d.number)}</h2><button class="btn ghost sm" id="x">Close</button></div>
+    <div class="db">
+      <p style="color:var(--muted);margin-bottom:14px">${esc(d.customer_name)} · balance ${eur(balance(d))}</p>
+      <div class="row2"><div class="f"><label for="pa">Amount (€)</label><input id="pa" type="number" step="0.01" min="0" value="${balance(d)}"></div><div class="f"><label for="pdt">Date</label><input id="pdt" type="date" value="${todayISO()}"></div></div>
+      <div class="row2"><div class="f"><label for="pm">Paid by</label><select id="pm">${PAY_MODES.map(m=>`<option>${m}</option>`).join('')}</select></div><div class="f"><label for="pr">Reference (optional)</label><input id="pr"></div></div>
+      <div class="f"><label for="pnt">Notes (optional)</label><input id="pnt"></div>
+    </div>
+    <div class="df"><span></span><button class="btn" id="save">Save payment</button></div>`);
+  $('#x').onclick=closeDrawer;
+  $('#save').onclick=async()=>{ const amt=r2($('#pa').value); if(!(amt>0)) return toast('Add the amount');
+    try{ await db.save('payments',{doc_id:d.id,paid_on:$('#pdt').value||todayISO(),amount:amt,mode:$('#pm').value,reference:$('#pr').value||null,notes:$('#pnt').value||null});
+      const paid=r2(Number(d.paid_total||0)+amt); await db.save('docs',{...d,paid_total:paid,status:paid>=Number(d.total)?'paid':'partial'});
+      toast(paid>=Number(d.total)?'Paid in full':'Payment saved'); closeDrawer(); await refresh(); location.hash='#invoices'; }catch(e){ toast('Could not save: '+e.message); } };
+}
+function vPayments(){
+  const rows=[...S.payments].sort((a,b)=>(b.paid_on||'').localeCompare(a.paid_on||''));
+  const m=todayISO().slice(0,7);
+  const month=rows.filter(p=>(p.paid_on||'').startsWith(m)).reduce((s,p)=>s+Number(p.amount),0)
+    + S.docs.filter(d=>d.kind==='receipt'&&d.status!=='void'&&d.issue_date.startsWith(m)).reduce((s,d)=>s+Number(d.total),0);
+  $('#view').innerHTML=`
+    <div class="top"><h1>Payments received</h1></div>
+    <div class="cards c3"><div class="card"><div class="k">Collected this month</div><div class="v">${eur(month)}</div><div class="sub">invoice payments and sales receipts</div></div>
+      <div class="card" style="grid-column:span 2"><div class="k">To record a payment</div><div class="sub" style="font-size:14px;color:var(--text);margin-top:6px">Open the invoice and press “Record payment”. For a customer who pays on the spot, make a sales receipt instead.</div></div></div>
+    <div class="tbl"><table><thead><tr><th>Date</th><th>Invoice</th><th>Customer</th><th>Paid by</th><th>Reference</th><th class="num">Amount</th></tr></thead><tbody>
+    ${rows.map(p=>{ const d=S.docs.find(x=>x.id===p.doc_id)||{}; return `<tr data-id="${esc(d.id||'')}"><td>${fmtDay(p.paid_on)}</td><td>${esc(d.number||'—')}</td><td>${esc(d.customer_name||'')}</td><td>${esc(p.mode||'')}</td><td>${esc(p.reference||'')}</td><td class="num">${eur(p.amount)}</td></tr>`; }).join('')
+      || '<tr><td colspan="6" class="empty">No payments recorded here yet. Invoices copied from Zoho were already paid there.</td></tr>'}</tbody></table></div>`;
+  document.querySelectorAll('tbody tr[data-id]').forEach(tr=>tr.onclick=()=>{ const d=S.docs.find(x=>x.id===tr.dataset.id); if(d) docView(d); });
+}
+
+/* ---------- expenses ---------- */
+function vExpenses(){
+  const y=todayISO().slice(0,4), m=todayISO().slice(0,7);
+  const sumOf=a=>a.reduce((s,e)=>s+Number(e.amount),0);
+  const yr=S.expenses.filter(e=>(e.spent_on||'').startsWith(y));
+  const byCat={}; yr.forEach(e=>byCat[e.category||'Other']=(byCat[e.category||'Other']||0)+Number(e.amount));
+  const cats=Object.entries(byCat).sort((a,b)=>b[1]-a[1]); const cmax=Math.max(1,...cats.map(c=>c[1]));
+  $('#view').innerHTML=`
+    <div class="top"><h1>Expenses</h1><button class="btn" id="newe">Add expense</button></div>
+    <div class="grid2" style="margin-bottom:16px">
+      <div class="cards" style="grid-template-columns:1fr 1fr;margin:0"><div class="card"><div class="k">This month</div><div class="v">${eur(sumOf(S.expenses.filter(e=>(e.spent_on||'').startsWith(m))))}</div></div><div class="card"><div class="k">This year</div><div class="v">${eur(sumOf(yr))}</div></div></div>
+      <div class="card"><h2>${y} by category</h2>${cats.length?cats.map(([n,v])=>`<div class="hbar"><span>${esc(n)}</span><span>${eur(v)}</span><div class="track"><div class="fill" style="width:${v/cmax*100}%"></div></div></div>`).join(''):'<p style="color:var(--muted)">No expenses this year.</p>'}</div>
+    </div>
+    <div class="tools"><input id="q" placeholder="Search category, supplier or notes" aria-label="Search expenses"></div>
+    <div class="tbl"><table><thead><tr><th>Date</th><th>Category</th><th>Supplier</th><th>Notes</th><th class="num">Amount</th></tr></thead><tbody id="rows"></tbody></table></div>`;
+  const draw=()=>{ const q=$('#q').value.toLowerCase(); const rows=S.expenses.filter(e=>!q||[e.category,e.vendor,e.notes].join(' ').toLowerCase().includes(q)).sort((a,b)=>(b.spent_on||'').localeCompare(a.spent_on||''));
+    $('#rows').innerHTML=rows.map(e=>`<tr data-id="${esc(e.id)}"><td>${fmtDay(e.spent_on)}</td><td>${esc(e.category)}</td><td>${esc(e.vendor||'')}</td><td>${esc(e.notes||'')}</td><td class="num">${eur(e.amount)}</td></tr>`).join('')||'<tr><td colspan="5" class="empty">No expenses yet.</td></tr>';
+    document.querySelectorAll('#rows tr[data-id]').forEach(tr=>tr.onclick=()=>expenseForm(S.expenses.find(e=>e.id===tr.dataset.id))); };
+  $('#q').oninput=draw; draw(); $('#newe').onclick=()=>expenseForm();
+}
+function expenseForm(e){
+  e=e||{spent_on:todayISO(),category:'Materials and supplies',vendor:'',amount:'',vat_amount:'',notes:''};
+  const cats=[...new Set([...EXP_CATS,...S.expenses.map(x=>x.category).filter(Boolean)])];
+  openDrawer(`
+    <div class="dh"><h2 style="margin:0">${e.id?'Edit expense':'Add expense'}</h2><button class="btn ghost sm" id="x">Close</button></div>
+    <div class="db">
+      <div class="row2"><div class="f"><label for="ed">Date</label><input id="ed" type="date" value="${esc(e.spent_on)}"></div><div class="f"><label for="ec">Category</label><input id="ec" list="ecl" value="${esc(e.category)}"><datalist id="ecl">${cats.map(c=>`<option value="${esc(c)}">`).join('')}</datalist></div></div>
+      <div class="f"><label for="ev">Supplier (optional)</label><input id="ev" value="${esc(e.vendor||'')}"></div>
+      <div class="row2"><div class="f"><label for="ea">Amount paid incl. VAT (€)</label><input id="ea" type="number" step="0.01" min="0" value="${esc(e.amount)}"></div><div class="f"><label for="eva">VAT in it (€, optional)</label><input id="eva" type="number" step="0.01" min="0" value="${esc(e.vat_amount??'')}"></div></div>
+      <div class="f"><label for="en">Notes</label><textarea id="en" style="min-height:70px">${esc(e.notes||'')}</textarea></div>
+    </div>
+    <div class="df">${e.id?'<button class="btn danger" id="del">Delete</button>':'<span></span>'}<button class="btn" id="save">Save expense</button></div>`);
+  $('#x').onclick=closeDrawer;
+  $('#save').onclick=async()=>{ const a=r2($('#ea').value); if(!(a>0)) return toast('Add the amount');
+    try{ await db.save('expenses',{...(e.id?{id:e.id}:{}),spent_on:$('#ed').value||todayISO(),category:$('#ec').value.trim()||'Other',vendor:$('#ev').value.trim()||null,amount:a,vat_amount:$('#eva').value===''?null:r2($('#eva').value),notes:$('#en').value||null}); toast('Expense saved'); closeDrawer(); await refresh(); }catch(err){ toast('Could not save: '+err.message); } };
+  if($('#del')) $('#del').onclick=async()=>{ if(!$('#del').dataset.sure){ $('#del').dataset.sure=1; $('#del').textContent='Click again to delete'; return; } await db.remove('expenses',e.id); closeDrawer(); await refresh(); };
+}
+
+/* ---------- price list (Zoho "Items") ---------- */
+function vPriceList(){
+  $('#view').innerHTML=`
+    <div class="top"><h1>Price list</h1><button class="btn" id="newi">Add service or item</button></div>
+    <p style="color:var(--muted);margin:-10px 0 16px">Services and products you put on invoices and quotes. Shop products also show up when you type on an invoice.</p>
+    <div class="tools"><input id="q" placeholder="Search" aria-label="Search price list"></div>
+    <div class="tbl"><table><thead><tr><th>Name</th><th>Description</th><th>Unit</th><th class="num">Rate</th><th class="num">Times billed</th></tr></thead><tbody id="rows"></tbody></table></div>`;
+  const used={}; S.docs.forEach(d=>(d.lines||[]).forEach(l=>{ if(l.item_id) used[l.item_id]=(used[l.item_id]||0)+1; else { const it=S.bitems.find(i=>i.name===l.name); if(it) used[it.id]=(used[it.id]||0)+1; } }));
+  const draw=()=>{ const q=$('#q').value.toLowerCase(); const rows=S.bitems.filter(i=>!q||[i.name,i.description].join(' ').toLowerCase().includes(q));
+    $('#rows').innerHTML=rows.map(i=>`<tr data-id="${esc(i.id)}" style="${i.active?'':'opacity:.5'}"><td>${esc(i.name)}${i.active?'':' <span class="badge b-off">Hidden</span>'}</td><td>${esc(i.description||'')}</td><td>${esc(i.unit||'')}</td><td class="num">${eur(i.rate)}</td><td class="num">${used[i.id]||0}</td></tr>`).join('')||'<tr><td colspan="5" class="empty">Nothing here yet.</td></tr>';
+    document.querySelectorAll('#rows tr[data-id]').forEach(tr=>tr.onclick=()=>itemForm(S.bitems.find(i=>i.id===tr.dataset.id))); };
+  $('#q').oninput=draw; draw(); $('#newi').onclick=()=>itemForm();
+}
+function itemForm(i){
+  i=i||{name:'',description:'',rate:'',unit:'',cost:'',active:true};
+  openDrawer(`
+    <div class="dh"><h2 style="margin:0">${i.id?'Edit':'Add'} service or item</h2><button class="btn ghost sm" id="x">Close</button></div>
+    <div class="db">
+      <div class="f"><label for="in">Name</label><input id="in" value="${esc(i.name)}"></div>
+      <div class="f"><label for="ide">Description (goes on the invoice)</label><textarea id="ide" style="min-height:70px">${esc(i.description||'')}</textarea></div>
+      <div class="row3"><div class="f"><label for="ir">Rate excl. VAT (€)</label><input id="ir" type="number" step="0.01" min="0" value="${esc(i.rate)}"></div><div class="f"><label for="iu">Unit</label><input id="iu" value="${esc(i.unit||'')}" placeholder="pcs, hour, car"></div><div class="f"><label for="ic">Your cost (€, optional)</label><input id="ic" type="number" step="0.01" min="0" value="${esc(i.cost??'')}"></div></div>
+      <label class="check"><input type="checkbox" id="ia" ${i.active?'checked':''}> Show when making invoices</label>
+    </div>
+    <div class="df">${i.id?'<button class="btn danger" id="del">Delete</button>':'<span></span>'}<button class="btn" id="save">Save</button></div>`);
+  $('#x').onclick=closeDrawer;
+  $('#save').onclick=async()=>{ const name=$('#in').value.trim(); if(!name) return toast('Add a name');
+    try{ await db.save('billing_items',{...(i.id?{id:i.id}:{}),name,description:$('#ide').value.trim()||null,rate:r2($('#ir').value),unit:$('#iu').value.trim()||null,cost:$('#ic').value===''?null:r2($('#ic').value),active:$('#ia').checked}); toast('Saved'); closeDrawer(); await refresh(); }catch(e){ toast('Could not save: '+e.message); } };
+  if($('#del')) $('#del').onclick=async()=>{ if(!$('#del').dataset.sure){ $('#del').dataset.sure=1; $('#del').textContent='Click again to delete'; return; } await db.remove('billing_items',i.id); closeDrawer(); await refresh(); };
+}
+
+/* ---------- reports (Zoho "Reports") ---------- */
+let repYear = null;
+function vReports(){
+  const years=[...new Set([...S.docs.map(d=>(d.issue_date||'').slice(0,4)),...S.expenses.map(e=>(e.spent_on||'').slice(0,4)),todayISO().slice(0,4)])].filter(Boolean).sort().reverse();
+  repYear = repYear || years[0];
+  const inY = d => (d.issue_date||'').startsWith(repYear);
+  const months=[...Array(12)].map((_,i)=>{ const key=repYear+'-'+String(i+1).padStart(2,'0');
+    const sales=S.docs.filter(d=>(d.issue_date||'').startsWith(key)).reduce((s,d)=>s+saleValue(d),0);
+    const vat=S.docs.filter(d=>(d.issue_date||'').startsWith(key)&&(countsAsSale(d))).reduce((s,d)=>s+Number(d.vat_total||0),0);
+    const exp=S.expenses.filter(e=>(e.spent_on||'').startsWith(key)).reduce((s,e)=>s+Number(e.amount),0);
+    return {i,sales,vat,exp}; });
+  const max=Math.max(1,...months.flatMap(m=>[m.sales,m.exp]));
+  const tot=months.reduce((a,m)=>({sales:a.sales+m.sales,vat:a.vat+m.vat,exp:a.exp+m.exp}),{sales:0,vat:0,exp:0});
+  const byCust={}; S.docs.filter(d=>inY(d)&&saleValue(d)).forEach(d=>byCust[d.customer_name||'—']=(byCust[d.customer_name||'—']||0)+saleValue(d));
+  const custs=Object.entries(byCust).sort((a,b)=>b[1]-a[1]).slice(0,10); const cm=Math.max(1,...custs.map(c=>c[1]));
+  const byItem={}; S.docs.filter(d=>inY(d)&&countsAsSale(d)).forEach(d=>(d.lines||[]).forEach(l=>{ if(/^Imported from Zoho/.test(l.name)) return; byItem[l.name]=(byItem[l.name]||0)+Number(l.qty)*Number(l.rate); }));
+  const items=Object.entries(byItem).sort((a,b)=>b[1]-a[1]).slice(0,10); const im=Math.max(1,...items.map(c=>c[1]));
+  const open=S.docs.filter(d=>d.kind==='invoice'&&['sent','partial'].includes(d.status));
+  const age={'Not due yet':0,'1–15 days late':0,'16–30 days late':0,'31–45 days late':0,'Over 45 days late':0};
+  open.forEach(d=>{ const late=d.due_date?Math.floor((new Date(todayISO())-new Date(d.due_date))/864e5):0; const b=balance(d);
+    age[late<=0?'Not due yet':late<=15?'1–15 days late':late<=30?'16–30 days late':late<=45?'31–45 days late':'Over 45 days late']+=b; });
+  const M=['J','F','M','A','M','J','J','A','S','O','N','D'];
+  $('#view').innerHTML=`
+    <div class="top"><h1>Reports</h1><div class="seg" role="group" aria-label="Year">${years.map(y=>`<button data-y="${y}" aria-pressed="${y===repYear}">${y}</button>`).join('')}</div></div>
+    <div class="cards">
+      <div class="card"><div class="k">Studio sales ${repYear}</div><div class="v">${eur(tot.sales)}</div><div class="sub">invoices + receipts − credit notes</div></div>
+      <div class="card"><div class="k">Expenses</div><div class="v">${eur(tot.exp)}</div></div>
+      <div class="card"><div class="k">Sales minus expenses</div><div class="v" style="color:${tot.sales-tot.exp>=0?'var(--ok)':'var(--bad)'}">${eur(tot.sales-tot.exp)}</div></div>
+      <div class="card"><div class="k">VAT charged on invoices</div><div class="v">${eur(tot.vat)}</div><div class="sub">where VAT was added on the invoice</div></div>
+    </div>
+    <div class="grid2" style="margin-bottom:16px">
+      <div class="card"><h2>Sales and expenses by month</h2>
+        <div class="bars" style="gap:10px">${months.map(m=>`<div style="background:none;display:flex;gap:2px;align-items:flex-end;height:100%" title="${M[m.i]}: sales ${eur(m.sales)}, expenses ${eur(m.exp)}"><div style="flex:1;height:${m.sales/max*100}%;background:var(--grad);border-radius:3px 3px 0 0;min-height:1px"></div><div style="flex:1;height:${m.exp/max*100}%;background:#ff5d6c;opacity:.75;border-radius:3px 3px 0 0;min-height:1px"></div><span>${M[m.i]}</span></div>`).join('')}</div><div style="height:22px"></div>
+        <p class="fine"><span style="display:inline-block;width:10px;height:10px;background:var(--grad);border-radius:2px"></span> Sales &nbsp; <span style="display:inline-block;width:10px;height:10px;background:#ff5d6c;border-radius:2px"></span> Expenses</p></div>
+      <div class="card"><h2>Who owes you</h2><ul class="list">${Object.entries(age).map(([k,v])=>`<li><span>${k}</span><span style="${v&&k!=='Not due yet'?'color:var(--bad)':''}">${eur(v)}</span></li>`).join('')}</ul></div>
+    </div>
+    <div class="grid2">
+      <div class="card"><h2>Top customers ${repYear}</h2>${custs.map(([n,v])=>`<div class="hbar"><span>${esc(n)}</span><span>${eur(v)}</span><div class="track"><div class="fill" style="width:${v/cm*100}%"></div></div></div>`).join('')||'<p style="color:var(--muted)">No sales.</p>'}</div>
+      <div class="card"><h2>Top services and items ${repYear}</h2>${items.map(([n,v])=>`<div class="hbar"><span>${esc(n)}</span><span>${eur(v)}</span><div class="track"><div class="fill" style="width:${v/im*100}%"></div></div></div>`).join('')||'<p style="color:var(--muted)">Shows up once you make invoices here. The ones copied from Zoho have no line details.</p>'}</div>
+    </div>
+    <div class="card" style="margin-top:16px"><h2>Monthly table</h2><div class="tbl" style="border:0"><table><thead><tr><th>Month</th><th class="num">Sales</th><th class="num">VAT charged</th><th class="num">Expenses</th><th class="num">Difference</th></tr></thead><tbody>${months.map(m=>`<tr style="cursor:default"><td>${new Date(2000,m.i,1).toLocaleString('en-GB',{month:'long'})}</td><td class="num">${eur(m.sales)}</td><td class="num">${eur(m.vat)}</td><td class="num">${eur(m.exp)}</td><td class="num">${eur(m.sales-m.exp)}</td></tr>`).join('')}</tbody></table></div>
+      <button class="btn ghost sm" id="csv" style="margin-top:12px">Copy all ${repYear} invoices as CSV</button></div>`;
+  document.querySelectorAll('[data-y]').forEach(b=>b.onclick=()=>{ repYear=b.dataset.y; vReports(); });
+  $('#csv').onclick=async()=>{ const cols=['kind','number','issue_date','due_date','customer_name','status','subtotal','vat_total','total','paid_total','payment_mode'];
+    const t=[cols.join(','),...S.docs.filter(inY).map(d=>cols.map(c=>'"'+String(d[c]??'').replace(/"/g,'""')+'"').join(','))].join('\n');
+    try{ await navigator.clipboard.writeText(t); toast('Copied. Paste it into a spreadsheet.'); }catch{ toast('Copy was blocked by the browser'); } };
 }
 
 /* ---------- login & start ---------- */
@@ -671,7 +1184,7 @@ async function start(){
       if(session && (linkType==='invite'||linkType==='recovery')) return setPasswordView();
       if(!session) return loginView();
     }
-    else demo.seed();
+    else { demo.seed(); demo.seedBilling(); }
     await loadAll(); shell(); route();
   }catch(e){ $('#root').innerHTML = `<div class="login"><h1>Can't reach the shop database</h1><p style="color:var(--muted);margin-top:10px">${esc(e.message)}</p><button class="btn" style="margin-top:16px" onclick="location.reload()">Try again</button></div>`; }
 }
