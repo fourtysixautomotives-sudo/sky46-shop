@@ -352,6 +352,18 @@ function orderForm(){
   draw();
 }
 
+/* photos: resize big phone photos before upload so they upload fast and load fast */
+async function shrink(file, max=1600){
+  try{
+    const bmp = await createImageBitmap(file);
+    const k = Math.min(1, max/Math.max(bmp.width,bmp.height));
+    if(k===1 && file.size<1.5e6) return file;
+    const c=document.createElement('canvas'); c.width=Math.round(bmp.width*k); c.height=Math.round(bmp.height*k);
+    c.getContext('2d').drawImage(bmp,0,0,c.width,c.height);
+    const blob = await new Promise(r=>c.toBlob(r,'image/jpeg',0.85));
+    return new File([blob], file.name.replace(/\.[^.]+$/,'')+'.jpg', {type:'image/jpeg'});
+  }catch{ return file; }
+}
 /* ---------- products ---------- */
 function vProducts(){
   $('#view').innerHTML = `
@@ -383,15 +395,28 @@ function productForm(p){
       <label class="check"><input type="checkbox" id="pa" ${p.active?'checked':''}> Show in the shop</label>
     </div>
     <div class="df">${p.id?'<button class="btn danger" id="del">Delete</button>':'<span></span>'}<button class="btn" id="save">Save product</button></div>`);
-  const drawImgs = ()=>{ $('#imgs').innerHTML = images.map((u,i)=>`<div><img src="${esc(u)}" alt=""><button data-i="${i}" aria-label="Remove photo">×</button></div>`).join(''); document.querySelectorAll('#imgs button').forEach(b=>b.onclick=()=>{ images.splice(b.dataset.i,1); drawImgs(); }); };
+  const drawImgs = ()=>{ $('#imgs').innerHTML = images.map((u,i)=>`<div><a href="${esc(u)}" target="_blank" rel="noopener"><img src="${esc(u)}" alt="Photo ${i+1}" style="${u.startsWith('blob:')?'opacity:.45':''}"></a><button type="button" data-i="${i}" aria-label="Remove photo">×</button></div>`).join('') || '<span style="color:var(--muted);font-size:13px">No photos yet. The first photo is the one shown in the shop.</span>'; document.querySelectorAll('#imgs button').forEach(b=>b.onclick=()=>{ images.splice(b.dataset.i,1); drawImgs(); }); };
   drawImgs();
-  $('#pi').onchange = async e=>{ for(const f of e.target.files){ try{ images.push(await db.upload(f)); drawImgs(); }catch(err){ toast('Photo upload failed: '+err.message); } } e.target.value=''; };
+  let uploading = 0;
+  const busy = ()=>{ const b=$('#save'); if(!b) return; b.disabled = uploading>0; b.textContent = uploading>0 ? `Uploading ${uploading} photo${uploading>1?'s':''}…` : 'Save product'; };
+  $('#pi').onchange = async e=>{
+    const files=[...e.target.files]; e.target.value='';
+    for(const f of files){
+      if(!/^image\//.test(f.type)) { toast(f.name+' is not a photo'); continue; }
+      uploading++; busy();
+      const tmp = URL.createObjectURL(f); images.push(tmp); drawImgs();
+      try{ const small = await shrink(f); const url = await db.upload(small); images[images.indexOf(tmp)] = url; drawImgs(); toast('Photo uploaded'); }
+      catch(err){ images.splice(images.indexOf(tmp),1); drawImgs(); toast('Photo upload failed: '+err.message); }
+      finally{ uploading--; busy(); }
+    }
+  };
   $('#x').onclick = closeDrawer;
   $('#save').onclick = async()=>{
+    if(uploading>0) return toast('Wait for the photos to finish uploading');
     const name=$('#pn').value.trim(); if(!name) return toast('The product needs a name');
     const price=parseFloat($('#pp').value); if(!(price>=0)) return toast('Add a price');
     const num = v => v===''?null:Number(v);
-    try{ await db.save('products',{...(p.id?{id:p.id}:{}),name,slug:p.slug||slugify(name)+'-'+Math.random().toString(36).slice(2,6),brand:$('#pb').value,sku:$('#ps').value||null,category_id:$('#pc').value||null,price,compare_at_price:num($('#pcp').value),cost:num($('#pco').value),stock:parseInt($('#pst').value)||0,low_stock_at:parseInt($('#pl').value)||0,weight_g:num($('#pw').value),description:$('#pd').value,images,active:$('#pa').checked,updated_at:new Date().toISOString()});
+    try{ await db.save('products',{...(p.id?{id:p.id}:{}),name,slug:p.slug||slugify(name)+'-'+Math.random().toString(36).slice(2,6),brand:$('#pb').value,sku:$('#ps').value||null,category_id:$('#pc').value||null,price,compare_at_price:num($('#pcp').value),cost:num($('#pco').value),stock:parseInt($('#pst').value)||0,low_stock_at:parseInt($('#pl').value)||0,weight_g:num($('#pw').value),description:$('#pd').value,images:images.filter(u=>!u.startsWith('blob:')),active:$('#pa').checked,updated_at:new Date().toISOString()});
       toast('Product saved'); closeDrawer(); await refresh(); }catch(e){ toast('Could not save: '+e.message); }
   };
   if($('#del')) $('#del').onclick = async()=>{ if(!$('#del').dataset.sure){ $('#del').dataset.sure=1; $('#del').textContent='Click again to delete for good'; return; } await db.remove('products',p.id); toast('Product deleted'); closeDrawer(); await refresh(); };
